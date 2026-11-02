@@ -57,7 +57,7 @@ public sealed partial class MainWindow : Window
             var args = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(args, "--steam-root");
             string? testSteam = at >= 0 && at + 1 < args.Length && args.Contains("--data-dir") ? args[at + 1] : null;
-            try { return new SteamLaunchPage(dialogs, testSteam is null ? null : Path.Combine(dataRoot, "SteamLaunch", SteamLaunch.AppId), testSteam); }
+            try { return new SteamLaunchPage(dialogs, monitor, testSteam is null ? null : Path.Combine(dataRoot, "SteamLaunch", SteamLaunch.AppId), testSteam); }
             catch (Exception ex) { return Intro("Steam 启动国服", "无法读取配置", ex.Message); }
         };
         routes["settings"] = Settings;

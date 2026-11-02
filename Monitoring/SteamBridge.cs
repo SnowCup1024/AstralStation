@@ -9,11 +9,13 @@ namespace AstralStation.Monitoring;
 
 public sealed class SteamRuntime
 {
+    public const int StartupWaitSeconds = 60;
     public string Launcher { get; set; } = "";
     public string GameDirectory { get; set; } = "";
     public string Arguments { get; set; } = "--game=endfield --reason=4";
     public int ExitGraceSeconds { get; set; } = 8;
-    public int WaitForGameSeconds { get; set; } = 600;
+    // Keep the JSON field compatible; legacy longer waits are ignored in memory.
+    public int WaitForGameSeconds => StartupWaitSeconds;
     public bool CloseOwnedLauncher { get; set; } = true;
     public string GamePath => Path.Combine(GameDirectory, "Endfield.exe");
     public static SteamRuntime Read(string file)
@@ -22,7 +24,7 @@ public sealed class SteamRuntime
         if (!Path.IsPathFullyQualified(value.GameDirectory) || !Path.IsPathFullyQualified(value.Launcher)
             || !Path.GetFileName(value.Launcher).Equals("Launcher.exe", StringComparison.OrdinalIgnoreCase)
             || !File.Exists(value.GamePath) || new FileInfo(value.GamePath).Length == 0 || !File.Exists(value.Launcher) || new FileInfo(value.Launcher).Length == 0
-            || value.ExitGraceSeconds is < 2 or > 60 || value.WaitForGameSeconds is < 60 or > 3600
+            || value.ExitGraceSeconds is < 2 or > 60
             || value.Arguments is null || value.Arguments.IndexOfAny(['\r', '\n', '\0']) >= 0)
             throw new InvalidDataException("终末地启动配置无效，请重新在 Steam 启动国服页面复制新版启动选项。");
         value.GameDirectory = Path.GetFullPath(value.GameDirectory); value.Launcher = Path.GetFullPath(value.Launcher);
@@ -92,7 +94,7 @@ public static class SteamBridge
     }
     public static void RequireIdle()
     {
-        if (Running) throw new InvalidOperationException("Steam 等待进程仍在运行。请在游戏结束或取消启动等待后安装更新、修改启动配置。");
+        if (Running) throw new InvalidOperationException("Steam 等待进程仍在运行。请在游戏结束或 60 秒启动等待结束后安装更新、修改启动配置。");
     }
     public static ProcessIdentity? Identity(int pid)
     {
@@ -125,7 +127,7 @@ public static class SteamBridge
         return (found, uncertain);
     }
     private static bool SafeExited(Process process) { try { return process.HasExited; } catch { return false; } }
-    public static async Task<BridgeStatus?> Query(string config, bool cancelWaiting = false)
+    public static async Task<BridgeStatus?> Query(string config)
     {
         try
         {
@@ -135,7 +137,7 @@ public static class SteamBridge
             if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid)) return null;
             var identity = Identity((int)pid);
             if (identity is null || !string.Equals(identity.Path, ExecutablePath, StringComparison.OrdinalIgnoreCase)) return null;
-            await pipe.WriteAsync(new byte[] { cancelWaiting ? (byte)2 : (byte)1 }, timeout.Token);
+            await pipe.WriteAsync(new byte[] { 1 }, timeout.Token);
             var state = await JsonSerializer.DeserializeAsync<BridgeStatus>(pipe, cancellationToken: timeout.Token);
             if (state is null || state.Protocol != 1 || state.ProcessId != pid || identity.Created != state.Created
                 || !string.Equals(identity.Path, state.Executable, StringComparison.OrdinalIgnoreCase)

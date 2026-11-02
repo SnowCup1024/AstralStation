@@ -12,11 +12,13 @@ public sealed class MonitorGame
     public string ProcessName { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string QueueTaskId { get; set; } = "";
+    public int ResetSeconds { get; set; } = 14400;
+    [JsonIgnore] public string ResetLabel => $"{TimeSpan.FromSeconds(ResetSeconds):hh\\:mm}";
     [JsonIgnore] public bool FromQueue => QueueTaskId.Length > 0;
     [JsonIgnore] public string Name => DisplayName.Length > 0 ? DisplayName : Path.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(Path) : ProcessName;
     public void Validate()
     {
-        if (Path is null || QueueTaskId is null || DisplayName is null || !Guid.TryParseExact(Id, "N", out _))
+        if (Path is null || QueueTaskId is null || DisplayName is null || !Guid.TryParseExact(Id, "N", out _) || ResetSeconds is < 0 or > 86399)
             throw new InvalidDataException("监测条目字段无效。");
         // Queue tasks may launch a shortcut/script. Resolve their selected process names to
         // the actual EXE on observation, then persist its full path and process identity.
@@ -55,6 +57,8 @@ public sealed class MonitorRecord
     public DateTimeOffset LastSeenAt { get; set; }
     public DateTimeOffset? EndedAt { get; set; }
     public string EndReason { get; set; } = "";
+    // Null preserves the physical location of records written before reset-time support.
+    public int? ResetSeconds { get; set; }
 }
 public sealed record MonitorStatus(string Version, int ProcessId, DateTimeOffset UpdatedAt, int ActiveCount, string? Error, string? SteamLinkState = null);
 
@@ -91,7 +95,14 @@ public static class MonitorData
     public static string RecordPath(string root, MonitorRecord record)
     {
         if (!Guid.TryParseExact(record.Id, "N", out _)) throw new InvalidDataException("监测记录 ID 无效。");
-        return System.IO.Path.Combine(DirectoryAt(root), "History", record.StartedAt.ToLocalTime().ToString("yyyy-MM-dd"), record.Id + ".json");
+        string date = record.ResetSeconds is int reset ? Cycle(record.StartedAt, reset) : record.StartedAt.ToLocalTime().ToString("yyyy-MM-dd");
+        return System.IO.Path.Combine(DirectoryAt(root), "History", date, record.Id + ".json");
+    }
+    public static string Cycle(DateTimeOffset time, int reset)
+    {
+        if (reset is < 0 or > 86399) throw new InvalidDataException("每日重置时间无效。");
+        var local = time.LocalDateTime;
+        return (local.TimeOfDay.TotalSeconds < reset ? local.Date.AddDays(-1) : local.Date).ToString("yyyy-MM-dd");
     }
     public static List<string> HistoryDates(string root)
     {
@@ -113,7 +124,7 @@ public static class MonitorData
             {
                 var record = Read<MonitorRecord>(file); record.Game.Validate();
                 if (!string.Equals(RecordPath(root, record), System.IO.Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)
-                    || record.Game.Path.Length == 0 || record.ProcessId <= 0 || record.CreatedUtcTicks <= 0 || record.EndReason is null || record.StartedAt == default || record.LastSeenAt < record.StartedAt || record.EndedAt < record.StartedAt)
+                    || record.Game.Path.Length == 0 || record.ResetSeconds is < 0 or > 86399 || record.ProcessId <= 0 || record.CreatedUtcTicks <= 0 || record.EndReason is null || record.StartedAt == default || record.LastSeenAt < record.StartedAt || record.EndedAt < record.StartedAt)
                     throw new InvalidDataException("记录身份、日期或起止时间无效。");
                 records.Add(record);
             }

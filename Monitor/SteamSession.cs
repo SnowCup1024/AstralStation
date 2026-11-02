@@ -37,7 +37,7 @@ internal sealed class SteamSession(string configPath)
             var startedAt = Stopwatch.StartNew(); double? absentAt = null;
             void OpenLauncher()
             {
-                requestedLauncher = true; startedAt.Restart();
+                requestedLauncher = true;
                 var launchers = SteamBridge.Find(runtime.Launcher);
                 if (launchers.Processes.Count > 0 || launchers.Uncertain)
                 { state = "等待现有启动器进入游戏"; return; }
@@ -61,9 +61,10 @@ internal sealed class SteamSession(string configPath)
                     // If an initially inaccessible process disappears, launch only after its absence is confirmed.
                     if (!attachOnly && !requestedLauncher) OpenLauncher();
                     error = null;
-                    if (startedAt.Elapsed.TotalSeconds >= runtime.WaitForGameSeconds)
-                    { SteamBridge.ReportError(configPath, new TimeoutException("等待游戏启动超时，Steam 等待进程已退出。")); break; }
                 }
+                // Identity/permission uncertainty must not bypass the initial launch timeout.
+                if (!seen && startedAt.Elapsed.TotalSeconds >= runtime.WaitForGameSeconds)
+                { SteamBridge.ReportError(configPath, new TimeoutException("60 秒内未确认游戏启动，Steam 等待进程已退出。")); break; }
             } while (await timer.WaitForNextTickAsync(cancellation.Token));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -93,16 +94,8 @@ internal sealed class SteamSession(string configPath)
             {
                 await pipe.WaitForConnectionAsync(cancellation.Token);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token); timeout.CancelAfter(TimeSpan.FromSeconds(2));
-                byte[] command = new byte[1]; if (await pipe.ReadAsync(command, timeout.Token) != 1) continue;
-                bool cancel = false;
-                if (command[0] == 2 && !seen)
-                {
-                    var game = SteamBridge.Find(runtime.GamePath);
-                    cancel = game.Processes.Count == 0 && !game.Uncertain;
-                    if (cancel) state = "已取消启动等待";
-                }
+                byte[] command = new byte[1]; if (await pipe.ReadAsync(command, timeout.Token) != 1 || command[0] != 1) continue;
                 await pipe.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(Status), timeout.Token); await pipe.FlushAsync(timeout.Token);
-                if (cancel) cancellation.Cancel();
             }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { }
             catch (IOException) { }

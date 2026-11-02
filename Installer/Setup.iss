@@ -142,7 +142,7 @@ var
 begin
   Result := '';
   if CheckForMutexes('Local\AstralStation.SteamLaunch.4732690') then begin
-    Result := 'Steam 等待进程仍在运行，请结束游戏或取消启动等待后重试。';
+    Result := 'Steam 等待进程仍在运行，请结束游戏或等待当前启动等待结束后重试。';
     Exit;
   end;
   CloseRequestFailed := False;

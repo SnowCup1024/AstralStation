@@ -223,19 +223,21 @@ public static class Recommendations
                 // A remote launcher may live outside the game directory; only use it when unambiguous.
                 link ??= game.Executable is null && binaries.Count == 1 && shortcuts.Count(s => s.Game == game) == 1 ? shortcuts.Single(s => s.Game == game) : null;
                 // DMM authentication cannot be replaced by running umamusume.exe directly.
-                if (!monitoring && link is null && (game.Name == "赛马娘" || file.EndsWith("-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase))) continue;
+                if (link is null && (game.Name == "赛马娘" || file.EndsWith("-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase))) continue;
                 string launch = monitoring ? file : link?.Path ?? file;
                 if (!result.TryGetValue(launch, out var task)) result[launch] = task = new() { Name = game.Name, Path = launch, ProcessNames = [], WorkingDirectory = link is null ? Path.GetDirectoryName(file)! : "" };
                 string process = Path.GetFileNameWithoutExtension(file);
                 if (!task.ProcessNames.Contains(process, StringComparer.OrdinalIgnoreCase)) task.ProcessNames.Add(process);
             }
         }
-        if (monitoring && File.Exists(steamConfig ?? SteamBridge.DefaultConfigPath))
+        if (File.Exists(steamConfig ?? SteamBridge.DefaultConfigPath))
         {
             try
             {
                 var runtime = SteamRuntime.Read(steamConfig ?? SteamBridge.DefaultConfigPath);
-                result.TryAdd(runtime.GamePath, new LaunchTask { Name = "明日方舟：终末地", Path = runtime.GamePath, ProcessNames = ["Endfield"] });
+                if (!monitoring) result.Remove(runtime.GamePath);
+                string launch = monitoring ? runtime.GamePath : runtime.Launcher;
+                result.TryAdd(launch, new LaunchTask { Name = "明日方舟：终末地", Path = launch, ProcessNames = ["Endfield"], Arguments = monitoring ? "" : runtime.Arguments, WorkingDirectory = Path.GetDirectoryName(launch)! });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { }
         }

@@ -23,7 +23,9 @@ public sealed class MonitorClient(string root)
     {
         bool first = !File.Exists(MonitorData.ConfigPath(root));
         var config = MonitorData.ReadConfig(root);
+        string before = JsonSerializer.Serialize(config.Games);
         var next = config.Games.Where(g => !g.FromQueue).ToList();
+        var synchronized = new HashSet<string>();
         foreach (var task in tasks)
         {
             IEnumerable<string> names = task.ProcessNames.Count > 0 ? task.ProcessNames : task.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? [Path.GetFileNameWithoutExtension(task.Path)] : [];
@@ -34,16 +36,81 @@ public sealed class MonitorClient(string root)
                 foreach (string candidate in new[] { task.Path, Path.Combine(task.WorkingDirectory.Length > 0 ? task.WorkingDirectory : Path.GetDirectoryName(task.Path) ?? "", name + ".exe") })
                     if (Path.IsPathFullyQualified(candidate) && Path.GetFileNameWithoutExtension(candidate).Equals(name, StringComparison.OrdinalIgnoreCase) && candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(candidate) && new FileInfo(candidate).Length > 0)
                     { path = Path.GetFullPath(candidate); break; }
-                if (next.Any(g => path.Length > 0 ? string.Equals(g.Path, path, StringComparison.OrdinalIgnoreCase) : g.Path.Length == 0 && g.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
+                var existing = next.FirstOrDefault(g => path.Length > 0 ? string.Equals(g.Path, path, StringComparison.OrdinalIgnoreCase) : g.Path.Length == 0 && g.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (existing is null && path.Length == 0)
+                {
+                    var manual = next.Where(g => !g.FromQueue && g.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (manual.Length == 1) existing = manual[0];
+                }
+                if (existing is not null) { if (synchronized.Add(existing.Id)) existing.ResetSeconds = task.ResetSeconds; continue; }
                 var previous = config.Games.FirstOrDefault(g => g.FromQueue && g.QueueTaskId == task.Id && g.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
-                var game = new MonitorGame { Id = previous?.Id ?? Guid.NewGuid().ToString("N"), Path = path, ProcessName = name, DisplayName = task.Name, QueueTaskId = task.Id };
-                game.Validate(); next.Add(game);
+                var game = new MonitorGame { Id = previous?.Id ?? Guid.NewGuid().ToString("N"), Path = path, ProcessName = name, DisplayName = task.Name, QueueTaskId = task.Id, ResetSeconds = task.ResetSeconds };
+                game.Validate(); next.Add(game); synchronized.Add(game.Id);
             }
         }
-        string before = JsonSerializer.Serialize(config.Games);
         config.Games = next;
         if (first && next.Count > 0) config.Enabled = true;
         if ((first && next.Count > 0) || before != JsonSerializer.Serialize(next)) MonitorData.SaveConfig(root, config);
+    }
+    public MonitorConfig ReadConfig() => MonitorData.ReadConfig(root);
+    private List<LaunchTask> QueueTasks() => File.Exists(Path.Combine(root, "config.json")) ? LaunchStore.ReadTasks(Path.Combine(root, "config.json")) : [];
+    internal static LaunchTask? MatchQueue(IEnumerable<LaunchTask> tasks, string path, string name, IEnumerable<string> processes)
+    {
+        var exact = tasks.FirstOrDefault(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null) return exact;
+        var matches = tasks.Where(t => t.ProcessNames.Intersect(processes, StringComparer.OrdinalIgnoreCase).Any()).ToArray();
+        return matches.FirstOrDefault(t => t.Name == name) ?? (matches.Length == 1 ? matches[0] : null);
+    }
+    public int RecommendedReset(LaunchTask recommendation) => MatchQueue(QueueTasks(), recommendation.Path, recommendation.Name, recommendation.ProcessNames)?.ResetSeconds ?? recommendation.ResetSeconds;
+    public int? QueueReset(MonitorGame game) => MatchQueue(QueueTasks(), game.Path, game.Name, [game.ProcessName])?.ResetSeconds;
+    internal static bool ShouldEnableSteamLink(MonitorConfig config) => !config.SteamLinkEnabled && string.IsNullOrWhiteSpace(config.SteamLinkConfigPath);
+    public async Task<bool> SetSteamLink(bool enabled, bool automatic = false)
+    {
+        await lifecycle.WaitAsync();
+        try
+        {
+            var previous = ReadConfig();
+            if (automatic && (!AppUpdates.Installed || !ShouldEnableSteamLink(previous))) return false;
+            if (enabled && !AppUpdates.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用时长联动。");
+            var next = JsonSerializer.Deserialize<MonitorConfig>(JsonSerializer.Serialize(previous))!;
+            if (enabled)
+            {
+                bool ready = await Task.Run(() => new SteamLaunch(Path.GetDirectoryName(SteamConfigPath)).Configured());
+                if (!ready)
+                {
+                    if (automatic) return false;
+                    throw new InvalidOperationException("请先完成国服配置，并在 Steam 游戏属性中保存启动选项。");
+                }
+                previous = ReadConfig();
+                if (automatic && !ShouldEnableSteamLink(previous)) return false;
+                next = JsonSerializer.Deserialize<MonitorConfig>(JsonSerializer.Serialize(previous))!;
+                var runtime = SteamRuntime.Read(SteamConfigPath);
+                next.Games.RemoveAll(g => g.FromQueue && g.Path.Length == 0 && g.ProcessName.Equals("Endfield", StringComparison.OrdinalIgnoreCase));
+                var game = next.Games.FirstOrDefault(g => string.Equals(g.Path, runtime.GamePath, StringComparison.OrdinalIgnoreCase));
+                if (game is null)
+                {
+                    game = new MonitorGame { Path = runtime.GamePath, ProcessName = "Endfield", DisplayName = SteamLaunch.GameName };
+                    game.ResetSeconds = RecommendedReset(new LaunchTask { Name = SteamLaunch.GameName, Path = runtime.GamePath, ProcessNames = ["Endfield"] });
+                    next.Games.Add(game);
+                }
+                else game.ProcessName = "Endfield";
+                next.Enabled = true;
+            }
+            next.SteamLinkEnabled = enabled;
+            next.SteamLinkConfigPath = SteamConfigPath;
+            using var registry = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            string? command = registry.GetValue(Identity) as string;
+            MonitorData.SaveConfig(root, next);
+            try { RegisterLogin(); await StartCore(); }
+            catch
+            {
+                MonitorData.SaveConfig(root, previous);
+                if (command is null) registry.DeleteValue(Identity, false); else registry.SetValue(Identity, command);
+                throw;
+            }
+            return true;
+        }
+        finally { lifecycle.Release(); }
     }
     private string Identity => MonitorData.Identity(root);
     private static string Executable => Path.Combine(AppContext.BaseDirectory, "Monitor", "AstralStation.Monitor.exe");

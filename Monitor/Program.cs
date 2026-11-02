@@ -135,7 +135,7 @@ internal sealed class MonitorEngine(string root)
                         var game = group.Where(g => selected.ContainsKey(g.Id) && (g.Path.Length == 0 || string.Equals(g.Path, actualPath, StringComparison.OrdinalIgnoreCase)))
                             .OrderBy(g => g.Path.Length == 0).ThenBy(g => g.FromQueue).FirstOrDefault();
                         if (game is not null)
-                            found[(game.Id, process.Id, created)] = new MonitorGame { Id = game.Id, Path = actualPath, ProcessName = game.ProcessName, DisplayName = game.DisplayName, QueueTaskId = game.QueueTaskId };
+                            found[(game.Id, process.Id, created)] = new MonitorGame { Id = game.Id, Path = actualPath, ProcessName = game.ProcessName, DisplayName = game.DisplayName, QueueTaskId = game.QueueTaskId, ResetSeconds = game.ResetSeconds };
                     }
                     finally { CloseHandle(handle); }
                 }
@@ -157,7 +157,7 @@ internal sealed class MonitorEngine(string root)
         foreach (var pair in found)
         {
             if (existing.Contains(pair.Key)) continue;
-            var record = new MonitorRecord { Game = pair.Value, ProcessId = pair.Key.Pid, CreatedUtcTicks = pair.Key.Created, StartedAt = now, LastSeenAt = now };
+            var record = new MonitorRecord { Game = pair.Value, ProcessId = pair.Key.Pid, CreatedUtcTicks = pair.Key.Created, StartedAt = now, LastSeenAt = now, ResetSeconds = pair.Value.ResetSeconds };
             MonitorData.Atomic(MonitorData.RecordPath(root, record), record); active.Add(record); changed = true;
         }
         recovered = true;

@@ -31,7 +31,7 @@ internal sealed class SteamLaunch
         public string GameDirectory { get; set; } = "";
         public string Arguments { get; set; } = "--game=endfield --reason=4";
         public int ExitGraceSeconds { get; set; } = 8;
-        public int WaitForGameSeconds { get; set; } = 600;
+        public int WaitForGameSeconds => SteamRuntime.StartupWaitSeconds;
         public string BridgeExecutable { get; set; } = "";
         public bool CloseOwnedLauncher { get; set; } = true;
         public Settings Clone() => (Settings)MemberwiseClone();
@@ -277,7 +277,7 @@ internal sealed class SteamLaunch
         }
         if (!Path.GetFileName(Config.Launcher).Equals("Launcher.exe", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("请选择鹰角官方启动器 Launcher.exe。");
         if (Config.GameDirectory.Split('\\', '/').Contains("steamapps", StringComparer.OrdinalIgnoreCase)) throw new InvalidOperationException("请选择国服游戏目录，不能使用 Steam 游戏目录。");
-        if (Config.Arguments.Any(c => c is '\r' or '\n' or '\0') || Config.ExitGraceSeconds is < 2 or > 60 || Config.WaitForGameSeconds is < 60 or > 3600) throw new InvalidOperationException("启动参数无效；退出等待应为 2–60 秒，游戏启动等待应为 60–3600 秒。");
+        if (Config.Arguments.Any(c => c is '\r' or '\n' or '\0') || Config.ExitGraceSeconds is < 2 or > 60) throw new InvalidOperationException("启动参数无效；退出等待应为 2–60 秒，游戏启动最多等待 60 秒。");
         if (!File.Exists(Config.BridgeExecutable)) throw new FileNotFoundException("无窗口 Steam 等待程序缺失，请重新安装星间驿站。", Config.BridgeExecutable);
     }
     internal SteamLaunch Snapshot()
@@ -566,6 +566,7 @@ internal sealed class SteamLaunchPage : Grid
     private SteamLaunch service = null!;
     private readonly Task initialization;
     private readonly Dialogs dialogs;
+    private readonly MonitorClient monitor;
     private readonly StackPanel page = new() { Spacing = 20, Margin = new Thickness(24) };
     private readonly StackPanel form = new() { Spacing = 12 };
     private readonly ContentControl formHost = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -585,15 +586,17 @@ internal sealed class SteamLaunchPage : Grid
     private readonly Border tile = new() { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), Padding = new Thickness(20) };
     private readonly GameIcon icon = new() { Width = 52, Height = 52 };
     private readonly Button back = new() { Content = "返回", Visibility = Visibility.Collapsed };
+    private readonly Button linkSettings = new() { Content = "时长联动" };
     private readonly GridView games = new() { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool busy, initialized;
     private readonly List<(Button Button, string Action)> guarded = [];
     private static TextBox ReadOnly() => new() { IsReadOnly = true, MinWidth = 80 };
     private static PathLabel PathDisplay() => new() { MinWidth = 0, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
-    public SteamLaunchPage(Dialogs dialogs, string? testData = null, string? testSteam = null)
+    private bool autoLinkAttempted;
+    public SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, string? testData = null, string? testSteam = null)
     {
-        this.dialogs = dialogs;
+        this.dialogs = dialogs; this.monitor = monitor;
         statusTimer.Tick += (_, _) => { if (initialized && !busy && !refreshing) Refresh(); };
         Loaded += (_, _) => { Refresh(); statusTimer.Start(); };
         Unloaded += (_, _) => statusTimer.Stop();
@@ -615,7 +618,9 @@ internal sealed class SteamLaunchPage : Grid
         Children.Add(new ScrollViewer { Content = page, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var heading = new Grid { ColumnSpacing = 16 };
         heading.ColumnDefinitions.Add(new ColumnDefinition()); heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        heading.Children.Add(title); Grid.SetColumn(back, 1); heading.Children.Add(back);
+        var headingActions = Buttons(linkSettings, back);
+        heading.Children.Add(title); Grid.SetColumn(headingActions, 1); heading.Children.Add(headingActions);
+        linkSettings.Click += async (_, _) => await Run(ShowSteamLink);
         page.Children.Add(heading);
         // Overlay the viewport: opening or closing a notice must never move form controls.
         Children.Add(notice);
@@ -801,6 +806,16 @@ internal sealed class SteamLaunchPage : Grid
                     acfState.Text = view.AcfState; applyAcf.Content = view.Exists ? "更新" : "应用";
                     tile.BorderBrush = new SolidColorBrush(view.Status.Ready ? Microsoft.UI.Colors.SeaGreen : Microsoft.UI.Colors.LightGray);
                     ToolTipService.SetToolTip(tile, view.Status.Message);
+                    if (!view.Status.Ready) autoLinkAttempted = false;
+                    else if (!autoLinkAttempted && !busy && !dialogs.Busy)
+                    {
+                        autoLinkAttempted = true;
+                        try
+                        {
+                            if (await monitor.SetSteamLink(true, automatic: true)) ShowNotice("配置已就绪，已自动开启终末地 Steam 时长联动。", false);
+                        }
+                        catch (Exception ex) { ShowNotice("时长联动未能自动开启，可从右上角重试：" + ErrorMessage(ex), true); }
+                    }
                 }
                 catch (Exception ex) { if (revision == refreshRevision) ShowNotice(ErrorMessage(ex), true); }
             } while (revision != refreshRevision);
@@ -813,6 +828,55 @@ internal sealed class SteamLaunchPage : Grid
         notice.Content = null;
         notice.Message = string.IsNullOrWhiteSpace(message) ? "操作失败，未返回详细信息。" : message;
         notice.Severity = error ? InfoBarSeverity.Error : InfoBarSeverity.Success; notice.IsOpen = true;
+    }
+    private async Task ShowSteamLink()
+    {
+        var config = monitor.ReadConfig();
+        var snapshot = service.Snapshot();
+        bool configured = await Task.Run(snapshot.Configured);
+        var toggle = new ToggleSwitch { Header = "终末地 Steam 时长联动", OffContent = "关闭", OnContent = "开启", IsOn = config.SteamLinkEnabled, IsEnabled = config.SteamLinkEnabled || configured };
+        var state = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
+        var body = new StackPanel { Spacing = 16, MaxWidth = 520 };
+        body.Children.Add(toggle);
+        body.Children.Add(new TextBlock { Text = "完整配置就绪后默认开启，手动关闭后会保留选择。联动会使用已保存的实际游戏路径并开启后台监测；其他入口启动游戏时只接管 Steam 计时，不打开或关闭官方启动器。", TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = "从 Steam 启动后最多等待 60 秒进入游戏，超时结束计时并保留启动器。稍后打开游戏，后台每 30 秒检测后会重新接管。", TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+        body.Children.Add(state);
+        bool changing = false, checking = false, closed = false;
+        async Task ReadState()
+        {
+            var selected = monitor.ReadConfig();
+            var status = await monitor.Status();
+            if (closed) return;
+            state.Text = !configured ? "请先完成四步配置，并在 Steam 游戏属性中保存启动选项。"
+                : !selected.SteamLinkEnabled ? "联动关闭，保留本地监测记录。"
+                : !selected.Enabled ? "持续后台监测已关闭；重新开启时长联动可同时恢复后台。"
+                : status?.SteamLinkState ?? status?.Error ?? "联动已开启，等待后台响应。";
+        }
+        toggle.Toggled += async (_, _) =>
+        {
+            if (changing) return;
+            changing = true; toggle.IsEnabled = false;
+            try { await monitor.SetSteamLink(toggle.IsOn); await ReadState(); }
+            catch (Exception ex) { state.Text = ErrorMessage(ex); }
+            finally
+            {
+                try { toggle.IsOn = monitor.ReadConfig().SteamLinkEnabled; }
+                catch (Exception ex) { state.Text = ErrorMessage(ex); }
+                toggle.IsEnabled = toggle.IsOn || configured; changing = false;
+            }
+        };
+        var dialog = new ContentDialog { Title = "Steam 时长联动", Content = body, CloseButtonText = "关闭" };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += async (_, _) =>
+        {
+            if (changing || checking || closed) return;
+            checking = true;
+            try { await ReadState(); } catch (Exception ex) { if (!closed) state.Text = ErrorMessage(ex); }
+            finally { checking = false; }
+        };
+        dialog.Closing += (_, args) => { if (changing) args.Cancel = true; };
+        try { await ReadState(); timer.Start(); await dialogs.Show(dialog); }
+        finally { closed = true; timer.Stop(); }
     }
     private static string ErrorMessage(Exception error)
     {
@@ -854,10 +918,10 @@ internal sealed class SteamLaunchPage : Grid
         if (busy) return;
         using var scope = dialogs.Interaction();
         operationRevision++;
-        busy = true; formHost.IsEnabled = back.IsEnabled = false; notice.IsOpen = false;
+        busy = true; formHost.IsEnabled = back.IsEnabled = linkSettings.IsEnabled = false; notice.IsOpen = false;
         try { await operation(); }
         catch (Exception ex) { ShowNotice(ErrorMessage(ex), true); }
-        finally { busy = false; formHost.IsEnabled = back.IsEnabled = true; Refresh(); }
+        finally { busy = false; formHost.IsEnabled = back.IsEnabled = linkSettings.IsEnabled = true; Refresh(); }
     }
     private Button Button(string text, Func<Task> action)
     {

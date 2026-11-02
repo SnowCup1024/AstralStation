@@ -83,7 +83,7 @@ public sealed class LaunchRecord
             try { return System.IO.Path.GetFullPath(record.Path); } catch { return record.Path; }
         }
         var result = new List<LaunchRecord>();
-        foreach (var game in records.GroupBy(Key, StringComparer.OrdinalIgnoreCase))
+        foreach (var game in records.GroupBy(record => Key(record) + "|" + record.Date, StringComparer.OrdinalIgnoreCase))
         {
             var parts = new List<LaunchRecord>(); DateTime end = default;
             void Flush()
@@ -98,7 +98,7 @@ public sealed class LaunchRecord
                 {
                     Id = first.Id, Name = first.Name, Path = first.Path, Time = first.Time, Date = first.Date, ResetSeconds = first.ResetSeconds,
                     EndTime = running || parts.All(p => p.EndTime.Length == 0) ? "" : end.ToString("yyyy-MM-dd HH:mm:ss"),
-                    Source = string.Join("、", parts.Select(p => p.Source).Distinct()), Note = string.Join(" · ", notes), GameKey = game.Key, LastObservedAt = end
+                    Source = string.Join("、", parts.Select(p => p.Source).Distinct()), Note = string.Join(" · ", notes), GameKey = Key(first), LastObservedAt = end
                 });
                 parts.Clear();
             }
