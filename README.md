@@ -1,8 +1,8 @@
 # 星间驿站
 
-私人 Windows 游戏工具箱，C# / WinUI 3，简体中文。当前版本 **Alpha 10.6**，暂不添加许可证。
+私人 Windows 游戏工具箱，C# / WinUI 3，简体中文。当前版本 **Alpha 10.7**，暂不添加许可证。
 
-10.6 将 Steam 初始启动等待固定为 60 秒，移除取消等待按钮；时长联动移到 Steam 启动国服页右上角，完整配置就绪后默认开启并尊重手动关闭。实时监测新增每日重置时间，队列同步项和推荐添加与今日队列保持一致，日历按重置周期归档与合并，兼容旧记录。继续使用 [Inno Setup](https://jrsoftware.org/isinfo.php) 统一安装、更新和卸载，只交付一个 `AstralStation-Alpha-10.6-Setup.exe`。
+10.7 在今日队列和实时进程监测的推荐添加中加入《星布谷地》。两处共用 `PetitPlanet.exe` 安装识别，默认本地 04:00 重置，已有队列任务时沿用其重置时间。继续使用 [Inno Setup](https://jrsoftware.org/isinfo.php) 统一安装、更新和卸载，只交付一个 `AstralStation-Alpha-10.7-Setup.exe`。
 
 ## 安装、更新与卸载
 
@@ -24,9 +24,9 @@
 
 如果 ISCC.exe 已在 PATH 中，可直接运行 `./Build.ps1`。脚本只做本地发布和编译，不下载或运行工具安装器。输出为：
 
-`.build/Alpha-10.6/AstralStation-Alpha-10.6-Setup.exe`
+`.build/Alpha-10.7/AstralStation-Alpha-10.7-Setup.exe`
 
-自包含 Windows x64，无需另装 .NET 或 Windows App SDK。临时发布目录在 `.build/Stage`，交付后清理；不向版本库提交构建产物。版本元数据统一在 Directory.Build.props。发布更新时只需把同一个 Setup 上传到 GitHub Release，标签使用 `v1.0.0-alpha.106` 这样的递增项目版本。
+自包含 Windows x64，无需另装 .NET 或 Windows App SDK。临时发布目录在 `.build/Stage`，交付后清理；不向版本库提交构建产物。版本元数据统一在 Directory.Build.props。发布更新时只需把同一个 Setup 上传到 GitHub Release，标签使用 `v1.0.0-alpha.107` 这样的递增项目版本。
 
 ## 功能与数据
 

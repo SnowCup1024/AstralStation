@@ -21,6 +21,7 @@ public static class Recommendations
         new("崩坏：星穹铁道", ["Star Rail Games", "Honkai Star Rail Game", "Honkai Star Rail", "StarRail", "崩坏：星穹铁道", "崩坏 星穹铁道", "星穹铁道"], "StarRail.exe"),
         new("绝区零", ["ZenlessZoneZero Game", "ZenlessZoneZero", "Zenless Zone Zero", "绝区零"], "ZenlessZoneZero.exe"),
         new("崩坏3", ["Honkai Impact 3rd Games", "Honkai Impact 3rd", "Honkai Impact 3", "BH3", "崩坏3"], "BH3.exe"),
+        new("星布谷地", ["PetitPlanet Game", "PetitPlanet", "Petit Planet", "星布谷地"], "PetitPlanet.exe"),
         new("明日方舟", ["Arknights", "Arknights Game", "Arknights_CN", "Arknights_EN", "明日方舟"], "Arknights.exe"),
         new("明日方舟：终末地", ["Arknights Endfield", "Endfield Game", "Endfield", "终末地", "明日方舟：终末地"], "Endfield.exe"),
 
