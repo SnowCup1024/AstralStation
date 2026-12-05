@@ -236,7 +236,7 @@ public sealed class HistoryView : Grid
                 var panel = new StackPanel { Spacing = 1 };
                 panel.VerticalAlignment = VerticalAlignment.Center;
                 panel.Children.Add(new TextBlock { Text = record.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-                panel.Children.Add(new PathLabel { Text = record.Path }); panel.Children.Add(new TextBlock { Text = record.Summary, FontSize = 13, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+                panel.Children.Add(new PathLabel { Text = record.Path }); panel.Children.Add(new TextBlock { Text = record.Summary, FontSize = 13, TextWrapping = TextWrapping.Wrap });
                 panel.Children.Add(new TextBlock { Text = record.Source + (record.Note.Length == 0 ? "" : " · " + record.Note), FontSize = 12, TextWrapping = TextWrapping.Wrap });
                 var row = new Grid { ColumnSpacing = 12 };
                 row.ColumnDefinitions.Add(new() { Width = new(52) }); row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });

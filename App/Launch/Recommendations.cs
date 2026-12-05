@@ -219,6 +219,7 @@ public static class Recommendations
             }
             foreach (var file in binaries)
             {
+                if (monitoring && !CanMonitor(file)) continue;
                 var link = shortcuts.FirstOrDefault(s => game.Executable is null && s.Game == game && (string.Equals(s.Target, file, StringComparison.OrdinalIgnoreCase)
                     || file.StartsWith(Path.GetDirectoryName(s.Target)! + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)));
                 // A remote launcher may live outside the game directory; only use it when unambiguous.
@@ -243,6 +244,11 @@ public static class Recommendations
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { }
         }
         return result.Values.ToList();
+    }
+    private static bool CanMonitor(string file)
+    {
+        try { return new FileInfo(file).Length > 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
     private static bool Launcher(string value) => LauncherNames.Any(w => value.Contains(w, StringComparison.OrdinalIgnoreCase));
     private static IEnumerable<string> Files(string root, int depth, int budget, CancellationToken token)

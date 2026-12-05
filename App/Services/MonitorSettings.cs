@@ -15,20 +15,25 @@ public sealed class MonitorSettings : UserControl
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
     private readonly ToggleSwitch enabled = new() { Header = "持续后台监测", OffContent = "关闭", OnContent = "开启" };
     private bool busy, syncing;
+    private DateTime displayedConfig;
     public MonitorSettings(string root, Dialogs dialogs, MonitorClient client)
     {
         this.root = root; this.dialogs = dialogs; this.client = client;
         var panel = new StackPanel { Spacing = 12 };
         Content = new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = panel };
         panel.Children.Add(new TextBlock { Text = "实时进程监测", Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
-        panel.Children.Add(new TextBlock { Text = "今日队列中的游戏会自动加入，也可手动或推荐添加。每 30 秒检测进程，全部监测记录自动进入运行日历；关闭主应用后继续记录，不改变今日任务进度。", FontSize = 13, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "今日队列和已识别的推荐游戏会自动加入。后台开启时每 30 秒检测进程，记录进入运行日历；关闭主应用后继续记录。", FontSize = 13, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(enabled); panel.Children.Add(status);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var add = new Button { Content = "手动添加" }; var recommend = new Button { Content = "推荐添加" }; var check = new Button { Content = "检查并恢复后台" };
+        var add = new Button { Content = "手动添加" }; var recommend = new Button { Content = "推荐添加" }; var check = new Button { Content = "重新扫描并检查后台" };
         actions.Children.Add(add); actions.Children.Add(recommend); actions.Children.Add(check); panel.Children.Add(actions); panel.Children.Add(games);
         add.Click += async (_, _) => await Guard(() => Edit(null));
         recommend.Click += async (_, _) => await Guard(Recommend);
-        check.Click += async (_, _) => await Guard(async () => { client.RegisterLogin(); await client.EnsureStarted(); });
+        check.Click += async (_, _) => await Guard(async () =>
+        {
+            client.SyncRecommendations(await client.FindRecommendations());
+            client.RegisterLogin(); await client.EnsureStarted();
+        });
         enabled.Toggled += async (_, _) => { if (!syncing) await Guard(() => client.SetEnabled(enabled.IsOn)); };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         bool checking = false;
@@ -36,16 +41,16 @@ public sealed class MonitorSettings : UserControl
         {
             if (busy || syncing || checking || dialogs.Busy) return;
             checking = true;
-            try { await RefreshStatus(MonitorData.ReadConfig(root)); }
+            try
+            {
+                if (File.GetLastWriteTimeUtc(MonitorData.ConfigPath(root)) != displayedConfig) await Refresh();
+                else await RefreshStatus(client.ReadConfig());
+            }
             catch (Exception ex) { status.Text = ex.Message; }
             finally { checking = false; }
         };
         Loaded += async (_, _) => { await Refresh(); if (IsLoaded) timer.Start(); };
         Unloaded += (_, _) => timer.Stop();
-    }
-    private string SteamConfigPath()
-    {
-        return client.SteamConfigPath;
     }
     private async Task Guard(Func<Task> action)
     {
@@ -60,8 +65,9 @@ public sealed class MonitorSettings : UserControl
         syncing = true;
         try
         {
-            var config = MonitorData.ReadConfig(root); enabled.IsOn = config.Enabled; games.Children.Clear();
-            if (config.Games.Count == 0) games.Children.Add(new TextBlock { Text = "尚未添加监测对象。加入今日队列后自动同步，也可使用推荐添加。", TextWrapping = TextWrapping.Wrap });
+            displayedConfig = File.GetLastWriteTimeUtc(MonitorData.ConfigPath(root));
+            var config = client.ReadConfig(); enabled.IsOn = config.Enabled; games.Children.Clear();
+            if (config.Games.Count == 0) games.Children.Add(new TextBlock { Text = "尚未添加监测对象。可使用推荐添加或手动添加。", TextWrapping = TextWrapping.Wrap });
             foreach (var game in config.Games)
             {
                 var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -80,7 +86,8 @@ public sealed class MonitorSettings : UserControl
                 remove.Click += async (_, _) => await Guard(async () =>
                 {
                     if (!await dialogs.Confirm("移除监测", game.Path + "\n停止此项监测，保留历史记录和正在运行的游戏。")) return;
-                    var next = MonitorData.ReadConfig(root); next.Games.RemoveAll(g => g.Id == game.Id); MonitorData.SaveConfig(root, next);
+                    var next = client.ReadConfig(); next.Games.RemoveAll(g => g.Id == game.Id);
+                    MonitorClient.ExcludeRecommendation(next, game.Path); MonitorData.SaveConfig(root, next);
                 });
                 if (!game.FromQueue) { buttons.Children.Add(edit); buttons.Children.Add(remove); }
                 row.Children.Add(buttons); Grid.SetColumn(buttons, 2);
@@ -94,7 +101,7 @@ public sealed class MonitorSettings : UserControl
     private async Task RefreshStatus(MonitorConfig config)
     {
         var state = await client.Status();
-        status.Text = state is null ? config.Enabled ? "已启用，但后台未运行。可点击“检查并恢复后台”。" : "后台监测已关闭。清单保留，启用后开始记录。"
+        status.Text = state is null ? config.Enabled ? "已启用，但后台未运行。可点击“重新扫描并检查后台”。" : "后台监测已关闭。清单保留，启用后开始记录。"
             : state.Error ?? $"后台独立运行中 · 正在监测 {state.ActiveCount} 个进程 · {state.UpdatedAt:HH:mm:ss} 检查";
     }
     private async Task Edit(MonitorGame? old)
@@ -143,6 +150,8 @@ public sealed class MonitorSettings : UserControl
         if (await dialogs.Show(dialog) != ContentDialogResult.Primary || accepted is null) return;
         var next = MonitorData.ReadConfig(root);
         if (old is not null && next.Games.RemoveAll(g => g.Id == old.Id) == 0) throw new InvalidDataException("监测清单已改变，请重新打开编辑。");
+        if (old is not null && !string.Equals(old.Path, accepted.Path, StringComparison.OrdinalIgnoreCase)) MonitorClient.ExcludeRecommendation(next, old.Path);
+        MonitorClient.IncludeRecommendation(next, accepted.Path);
         next.Games.Add(accepted); MonitorData.SaveConfig(root, next);
     }
     private async Task Recommend()
@@ -157,16 +166,15 @@ public sealed class MonitorSettings : UserControl
         {
             try
             {
-                var found = await Task.Run(() => Recommendations.Detect(cancellation.Token, monitoring: true, steamConfig: SteamConfigPath()));
+                var found = await client.FindRecommendations(cancellation.Token);
                 if (cancellation.IsCancellationRequested) return;
                 var config = MonitorData.ReadConfig(root);
                 foreach (var task in found.Where(t => !config.Games.Any(g => string.Equals(g.Path, t.Path, StringComparison.OrdinalIgnoreCase))))
                 {
-                    if (!File.Exists(task.Path) || new FileInfo(task.Path).Length == 0) continue;
-                    var game = new MonitorGame { Path = task.Path, ProcessName = Path.GetFileNameWithoutExtension(task.Path), DisplayName = task.Name, ResetSeconds = client.RecommendedReset(task) }; game.Validate();
+                    var game = MonitorClient.RecommendedGame(task, client.RecommendedReset(task));
                     list.Items.Add(new ListViewItem { Content = new TextBlock { Text = task.Name + " · 每日 " + game.ResetLabel + " 重置\n" + task.Path, TextWrapping = TextWrapping.Wrap }, Tag = game });
                 }
-                label.Text = list.Items.Count == 0 ? "没有找到可添加的游戏，可返回手动添加。" : "选择要监测的游戏。确认前不会加入清单，也不会启动游戏。";
+                label.Text = list.Items.Count == 0 ? "没有找到尚未加入的推荐游戏。" : "选择要加入监测的游戏；已移除的推荐也可以在这里重新添加。";
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { label.Text = ex.Message; }
@@ -176,7 +184,10 @@ public sealed class MonitorSettings : UserControl
         if (await dialogs.Show(dialog) != ContentDialogResult.Primary) return;
         var next = MonitorData.ReadConfig(root);
         foreach (var game in list.SelectedItems.Cast<ListViewItem>().Select(i => (MonitorGame)i.Tag))
+        {
+            MonitorClient.IncludeRecommendation(next, game.Path);
             if (!next.Games.Any(g => string.Equals(g.Path, game.Path, StringComparison.OrdinalIgnoreCase))) next.Games.Add(game);
+        }
         MonitorData.SaveConfig(root, next);
     }
 }

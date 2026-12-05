@@ -19,12 +19,23 @@ public sealed class MonitorClient(string root)
                 ? Path.Combine(root, "SteamLaunch", SteamBridge.AppId, "config.json") : SteamBridge.DefaultConfigPath;
         }
     }
-    public void SyncQueue(IEnumerable<LaunchTask> tasks)
+    public Task<List<LaunchTask>> FindRecommendations(CancellationToken token = default)
+        => Task.Run(() => Recommendations.Detect(token, monitoring: true, steamConfig: SteamConfigPath), token);
+    public void SyncRecommendations(List<LaunchTask> recommendations) => SyncQueue(QueueTasks(), recommendations);
+    public void SyncQueue(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations = null)
     {
         bool first = !File.Exists(MonitorData.ConfigPath(root));
         var config = MonitorData.ReadConfig(root);
         string before = JsonSerializer.Serialize(config.Games);
         var next = config.Games.Where(g => !g.FromQueue).ToList();
+        foreach (var task in recommendations ?? [])
+        {
+            if (config.ExcludedRecommendationPaths.Contains(task.Path, StringComparer.OrdinalIgnoreCase)
+                || next.Any(g => string.Equals(g.Path, task.Path, StringComparison.OrdinalIgnoreCase))) continue;
+            var previous = config.Games.FirstOrDefault(g => g.FromQueue && string.Equals(g.Path, task.Path, StringComparison.OrdinalIgnoreCase));
+            int reset = MatchQueue(tasks, task.Path, task.Name, task.ProcessNames)?.ResetSeconds ?? task.ResetSeconds;
+            next.Add(RecommendedGame(task, reset, previous?.Id));
+        }
         var synchronized = new HashSet<string>();
         foreach (var task in tasks)
         {
@@ -53,6 +64,18 @@ public sealed class MonitorClient(string root)
         if ((first && next.Count > 0) || before != JsonSerializer.Serialize(next)) MonitorData.SaveConfig(root, config);
     }
     public MonitorConfig ReadConfig() => MonitorData.ReadConfig(root);
+    public static MonitorGame RecommendedGame(LaunchTask task, int resetSeconds, string? id = null)
+    {
+        var game = new MonitorGame { Path = task.Path, ProcessName = Path.GetFileNameWithoutExtension(task.Path), DisplayName = task.Name, ResetSeconds = resetSeconds };
+        if (id is not null) game.Id = id;
+        game.Validate(); return game;
+    }
+    public static void ExcludeRecommendation(MonitorConfig config, string path)
+    {
+        if (path.Length > 0 && !config.ExcludedRecommendationPaths.Contains(path, StringComparer.OrdinalIgnoreCase)) config.ExcludedRecommendationPaths.Add(path);
+    }
+    public static void IncludeRecommendation(MonitorConfig config, string path)
+        => config.ExcludedRecommendationPaths.RemoveAll(excluded => string.Equals(excluded, path, StringComparison.OrdinalIgnoreCase));
     private List<LaunchTask> QueueTasks() => File.Exists(Path.Combine(root, "config.json")) ? LaunchStore.ReadTasks(Path.Combine(root, "config.json")) : [];
     internal static LaunchTask? MatchQueue(IEnumerable<LaunchTask> tasks, string path, string name, IEnumerable<string> processes)
     {

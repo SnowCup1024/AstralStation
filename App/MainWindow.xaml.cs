@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly MonitorClient monitor;
     private LaunchPage? launchPage;
     private bool forceExit, closed, keepOpen, restoreAfterRuns, completionEligible;
+    private readonly CancellationTokenSource recommendationScan = new();
     private double? closeDeadline;
     private ContentDialog? completionDialog;
     private TextBlock? countdownText;
@@ -82,11 +83,14 @@ public sealed partial class MainWindow : Window
             if (session.Interacting || session.Scheduler.Launching) { args.Cancel = true; session.DiscoveryCancellation?.Cancel(); return; }
             if (session.Store.Settings.Tray && session.Store.Settings.CloseToTray) { args.Cancel = true; desktop.Minimize(); }
         };
-        Closed += (_, _) => { closed = true; completionDialog?.Hide(); session.Dispose(); desktop.Dispose(); };
+        Closed += (_, _) => { closed = true; recommendationScan.Cancel(); recommendationScan.Dispose(); completionDialog?.Hide(); session.Dispose(); desktop.Dispose(); };
         Root.Loaded += async (_, _) =>
         {
             session.Start(); if (background && session.Store.Settings.Tray) desktop.Minimize();
             await SyncMonitoringAsync();
+            if (closed) return;
+            await ScanRecommendedMonitoring();
+            if (closed) return;
             if (!pages.TryGetValue("steam", out var steam)) pages["steam"] = steam = routes["steam"]();
             if (steam is SteamLaunchPage setup) await setup.ScanOnce();
         };
@@ -100,6 +104,18 @@ public sealed partial class MainWindow : Window
             monitor.RegisterLogin(); await monitor.EnsureStarted();
         }
         catch (Exception ex) { await dialogs.Error("今日队列的进程监测同步失败：" + ex.Message); }
+    }
+    private async Task ScanRecommendedMonitoring()
+    {
+        try
+        {
+            var found = await monitor.FindRecommendations(recommendationScan.Token);
+            if (closed || session.Store.Error is not null) return;
+            monitor.SyncQueue(session.Store.Tasks, found);
+            monitor.RegisterLogin(); await monitor.EnsureStarted();
+        }
+        catch (OperationCanceledException) when (closed) { }
+        catch (Exception ex) { if (!closed) await dialogs.Error("推荐游戏的进程监测同步失败：" + ex.Message); }
     }
     private void NavigationInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {

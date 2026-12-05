@@ -66,13 +66,21 @@ public sealed class LaunchRecord
     [JsonIgnore] public string Note { get; set; } = "";
     [JsonIgnore] public string GameKey { get; set; } = "";
     [JsonIgnore] public DateTime? LastObservedAt { get; set; }
-    [JsonIgnore] public string Summary => Format(Time) + (string.IsNullOrEmpty(EndTime) ? "" : " — " + Format(EndTime)) + (ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "");
+    [JsonIgnore] public TimeSpan? ObservedDuration { get; set; }
+    [JsonIgnore] public string Summary => Format(Time) + (string.IsNullOrEmpty(EndTime) ? "" : " — " + Format(EndTime)) + (ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "")
+        + (ObservedDuration is TimeSpan duration ? (EndTime.Length == 0 ? " · 已记录 " : " · 共 ") + FormatDuration(duration) : "");
     [JsonIgnore] public string CopyText => $"{Name}\n{Path}\n{Date}\n{Summary}\n{Source}" + (Note.Length == 0 ? "" : "\n" + Note);
     private string Format(string stamp)
     {
         var date = DateTime.ParseExact(stamp, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         int days = (date.Date - DateTime.ParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture)).Days;
         return days == 0 ? date.ToString("HH:mm:ss") : days == 1 ? "次日 " + date.ToString("HH:mm:ss") : stamp;
+    }
+    private static string FormatDuration(TimeSpan duration)
+    {
+        int hours = (int)duration.TotalHours;
+        if (hours > 0) return $"{hours} 小时 {duration.Minutes} 分钟";
+        return duration.Minutes > 0 ? $"{duration.Minutes} 分钟" : $"{duration.Seconds} 秒";
     }
     internal static List<LaunchRecord> Merge(IEnumerable<LaunchRecord> records)
     {
@@ -86,6 +94,7 @@ public sealed class LaunchRecord
         foreach (var game in records.GroupBy(record => Key(record) + "|" + record.Date, StringComparer.OrdinalIgnoreCase))
         {
             var parts = new List<LaunchRecord>(); DateTime end = default;
+            TimeSpan? duration = null;
             void Flush()
             {
                 if (parts.Count == 0) return;
@@ -98,16 +107,25 @@ public sealed class LaunchRecord
                 {
                     Id = first.Id, Name = first.Name, Path = first.Path, Time = first.Time, Date = first.Date, ResetSeconds = first.ResetSeconds,
                     EndTime = running || parts.All(p => p.EndTime.Length == 0) ? "" : end.ToString("yyyy-MM-dd HH:mm:ss"),
-                    Source = string.Join("、", parts.Select(p => p.Source).Distinct()), Note = string.Join(" · ", notes), GameKey = Key(first), LastObservedAt = end
+                    Source = string.Join("、", parts.Select(p => p.Source).Distinct()), Note = string.Join(" · ", notes), GameKey = Key(first), LastObservedAt = end,
+                    ObservedDuration = duration
                 });
-                parts.Clear();
+                parts.Clear(); end = default; duration = null;
             }
             foreach (var record in game.OrderBy(p => p.Time, StringComparer.Ordinal).ThenBy(p => p.Date, StringComparer.Ordinal))
             {
                 DateTime start = Stamp(record.Time);
                 if (parts.Count > 0 && start - end >= TimeSpan.FromMinutes(5)) Flush();
-                DateTime observed = record.EndTime.Length > 0 ? Stamp(record.EndTime) : record.LastObservedAt ?? start;
-                end = parts.Count == 0 || observed > end ? observed : end;
+                DateTime? observed = record.EndTime.Length > 0 ? Stamp(record.EndTime) : record.LastObservedAt;
+                DateTime boundary = start;
+                if (observed is DateTime finish && finish >= start)
+                {
+                    // Count the union of observed intervals, excluding gaps within a merged card.
+                    DateTime uncovered = start > end ? start : end;
+                    duration = (duration ?? TimeSpan.Zero) + (finish > uncovered ? finish - uncovered : TimeSpan.Zero);
+                    boundary = finish;
+                }
+                if (boundary > end) end = boundary;
                 parts.Add(record);
             }
             Flush();
