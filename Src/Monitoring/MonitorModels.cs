@@ -1,0 +1,66 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace AstralStation.Monitoring;
+
+public sealed class MonitorGame
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Path { get; set; } = "";
+    public string ProcessName { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string QueueTaskId { get; set; } = "";
+    public int ResetSeconds { get; set; } = 14400;
+    [JsonIgnore] public string ResetLabel => $"{TimeSpan.FromSeconds(ResetSeconds):hh\\:mm}";
+    [JsonIgnore] public bool FromQueue => QueueTaskId.Length > 0;
+    [JsonIgnore] public string Name => DisplayName.Length > 0 ? DisplayName : Path.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(Path) : ProcessName;
+    public void Validate()
+    {
+        if (Path is null || QueueTaskId is null || DisplayName is null || !Guid.TryParseExact(Id, "N", out _) || ResetSeconds is < 0 or > 86399)
+            throw new InvalidDataException("监测条目字段无效。");
+        // Queue tasks may launch a shortcut/script. Resolve their selected process names to
+        // the actual EXE on observation, then persist its full path and process identity.
+        if (!(FromQueue && Path.Length == 0) && (!System.IO.Path.IsPathFullyQualified(Path) || !Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("监测路径必须是完整的 EXE 路径。");
+        if (Path.Length > 0) Path = System.IO.Path.GetFullPath(Path);
+        ProcessName = ProcessName?.Trim() ?? "";
+        if (ProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) ProcessName = ProcessName[..^4];
+        if (ProcessName.Length is 0 or > 260 || ProcessName.IndexOfAny(['\\', '/', ':', '*', '?', '"', '\r', '\n']) >= 0)
+            throw new InvalidDataException("请填写有效的进程名称，不含目录。");
+    }
+}
+public sealed class MonitorConfig
+{
+    public int Schema { get; set; } = 1;
+    public bool Enabled { get; set; }
+    public bool SteamLinkEnabled { get; set; }
+    public string SteamLinkConfigPath { get; set; } = "";
+    public List<MonitorGame> Games { get; set; } = [];
+    public List<string> ExcludedRecommendationPaths { get; set; } = [];
+    public void Validate()
+    {
+        if (Schema != 1 || Games is null || Games.Count > 256) throw new InvalidDataException("不支持的监测清单格式或条目过多。");
+        if (ExcludedRecommendationPaths is null || ExcludedRecommendationPaths.Any(path => path is null || !System.IO.Path.IsPathFullyQualified(path) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("排除的推荐路径无效。");
+        if (SteamLinkEnabled && (string.IsNullOrWhiteSpace(SteamLinkConfigPath) || !System.IO.Path.IsPathFullyQualified(SteamLinkConfigPath))) throw new InvalidDataException("Steam 联动配置路径无效。");
+        foreach (var game in Games) { if (game is null) throw new InvalidDataException("监测条目为空。"); game.Validate(); }
+        if (Games.Select(g => g.Id).Distinct().Count() != Games.Count || Games.Select(g => g.Path.Length > 0 ? "path:" + g.Path : "name:" + g.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Games.Count)
+            throw new InvalidDataException("监测条目重复。");
+    }
+}
+public sealed class MonitorRecord
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public MonitorGame Game { get; set; } = new();
+    public int ProcessId { get; set; }
+    public long CreatedUtcTicks { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset LastSeenAt { get; set; }
+    public DateTimeOffset? EndedAt { get; set; }
+    public string EndReason { get; set; } = "";
+    // Null preserves the physical location of records written before reset-time support.
+    public int? ResetSeconds { get; set; }
+}
+public sealed record MonitorStatus(string Version, int ProcessId, DateTimeOffset UpdatedAt, int ActiveCount, string? Error, string? SteamLinkState = null);

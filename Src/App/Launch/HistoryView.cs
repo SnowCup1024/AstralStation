@@ -164,7 +164,7 @@ public sealed class HistoryView : Grid
                         if (active.TryGetValue(record.Id, out var running)) record.LastObservedAt = running.LastSeenAt.LocalDateTime;
                 }
                 catch (Exception ex) { loadErrors.Add("后台检查点：" + ex.Message); }
-            merged = LaunchRecord.Merge(entries);
+            merged = CalendarMerger.Merge(entries);
             available = merged.Select(r => r.Date).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             if (revision < 0)
             {
