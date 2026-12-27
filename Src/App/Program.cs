@@ -14,7 +14,7 @@ internal static class Program
             try
             {
                 Monitoring.SteamBridge.RequireIdle();
-                Services.MonitorClient.StopForInstaller().GetAwaiter().GetResult();
+                Services.MonitorClient.StopForInstaller(arguments.Contains("--installer-prepare") ? Environment.CurrentDirectory : null).GetAwaiter().GetResult();
                 if (arguments.Contains("--installer-uninstall"))
                 { Services.MonitorClient.RemoveLogin(); Services.DesktopHost.RemoveDefaultLogin(); }
             }

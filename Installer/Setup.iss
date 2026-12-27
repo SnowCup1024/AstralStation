@@ -163,11 +163,21 @@ begin
     Result := '星间驿站尚未退出。请完成或关闭程序内的弹窗，检查记录保存错误后重试；不会强制结束游戏或程序。';
     Exit;
   end;
-  if Uninstalling then Command := '--installer-uninstall' else Command := '--installer-prepare';
-  if FileExists(ExpandConstant('{app}\AstralStation.exe')) then
-    if not Exec(ExpandConstant('{app}\AstralStation.exe'), Command,
+  if Uninstalling then begin
+    Command := ExpandConstant('{app}\AstralStation.exe');
+    if not FileExists(Command) then Exit;
+    if CompareText(GetSHA256OfFile(Command), '{#AppDigest}') <> 0 then begin
+      Result := '主程序已更改，请先运行安装包修复后再卸载。';
+      Exit;
+    end;
+    if not Exec(Command, '--installer-uninstall', ExpandConstant('{app}'), SW_HIDE,
+      ewWaitUntilTerminated, Code) or (Code <> 0) then Result := '后台尚未安全退出，请稍后重试。';
+  end else if PreviousDirectory <> '' then begin
+    ExtractTemporaryFile('Prepare.exe');
+    if not Exec(ExpandConstant('{tmp}\Prepare.exe'), '--installer-prepare',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      Result := '后台尚未安全退出，请检查程序权限和记录保存情况后重试。';
+      Result := '后台尚未安全退出，请检查记录保存情况后重试。';
+  end;
 end;
 
 function InitialDirectory(Param: String): String;
@@ -210,6 +220,10 @@ begin
      and not FileExists(AddBackslash(Directory) + 'unins000.exe') then Exit;
   InstallMode := '修复安装';
   StrToVersion('{#FileVersion}', Current);
+  if GetPackedVersion(Exe, Installed) and (ComparePackedVersion(Installed, Current) > 0) then begin
+    InstallMode := '禁止降级';
+    Exit;
+  end;
   if (Pos('Alpha ', PreviousVersion) = 1) or (Numeric = 'Release') or (Numeric = '10.8') then begin
     InstallMode := '更新';
     Exit;

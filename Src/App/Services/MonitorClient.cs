@@ -112,16 +112,18 @@ public sealed partial class MonitorClient(string root)
         foreach (var name in key?.GetValueNames() ?? [])
             if (name.StartsWith("AstralStation.Monitor-", StringComparison.Ordinal) && key!.GetValue(name) is string command && command.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) key.DeleteValue(name, false);
     }
-    public static async Task StopForInstaller()
+    public static async Task StopForInstaller(string? installation = null)
     {
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MonitorData.DefaultRoot };
         using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
         {
-            string prefix = DesktopHost.Quote(Executable) + " --data-dir ";
+            string folder = installation ?? Path.GetDirectoryName(Executable)!;
+            string[] prefixes = [DesktopHost.Quote(Path.Combine(folder, "AstralStation.Monitor.exe")) + " --data-dir ",
+                DesktopHost.Quote(Path.Combine(folder, "Monitor", "AstralStation.Monitor.exe")) + " --data-dir "];
             foreach (string name in key?.GetValueNames() ?? [])
             {
                 if (!name.StartsWith("AstralStation.Monitor-", StringComparison.Ordinal) || key!.GetValue(name) is not string command
-                    || !command.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    || prefixes.FirstOrDefault(p => command.StartsWith(p, StringComparison.OrdinalIgnoreCase)) is not string prefix) continue;
                 string argument = command[prefix.Length..];
                 // Registration always uses Quote. Accept only commands that round-trip exactly.
                 string candidate = argument.Trim('"');
