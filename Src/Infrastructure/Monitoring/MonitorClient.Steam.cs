@@ -1,8 +1,6 @@
 using AstralStation.Monitoring;
 using AstralStation.Launch;
 using Microsoft.Win32;
-using System.Diagnostics;
-using System.IO.Pipes;
 using System.Text.Json;
 
 namespace AstralStation.Services;
@@ -44,7 +42,7 @@ public sealed partial class MonitorClient
             using var registry = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
             string? command = registry.GetValue(Identity) as string;
             MonitorData.SaveConfig(root, next);
-            try { RegisterLogin(); await StartCore(); }
+            try { RegisterLogin(); await worker.Start(); }
             catch
             {
                 MonitorData.SaveConfig(root, previous);

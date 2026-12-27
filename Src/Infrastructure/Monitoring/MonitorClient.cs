@@ -1,9 +1,5 @@
 using AstralStation.Monitoring;
-using AstralStation.Launch;
 using Microsoft.Win32;
-using System.Diagnostics;
-using System.IO.Pipes;
-using System.Text.Json;
 
 namespace AstralStation.Services;
 
@@ -34,64 +30,16 @@ public sealed partial class MonitorClient(string root)
     }
     private string Identity => MonitorData.Identity(root);
     private static string Executable => SteamBridge.ExecutablePath;
-    public async Task<MonitorStatus?> Status()
-    {
-        try { return await Send(1); }
-        catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException) { return null; }
-    }
-    private async Task<MonitorStatus?> Send(byte command)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        using var pipe = new NamedPipeClientStream(".", Identity, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        await pipe.ConnectAsync(timeout.Token);
-        await pipe.WriteAsync(new byte[] { command }, timeout.Token); await pipe.FlushAsync(timeout.Token);
-        return await JsonSerializer.DeserializeAsync<MonitorStatus>(pipe, cancellationToken: timeout.Token);
-    }
-    public async Task Stop()
-    {
-        await lifecycle.WaitAsync();
-        try { await StopCore(); }
-        finally { lifecycle.Release(); }
-    }
-    private async Task StopCore()
-    {
-        var status = await Status(); if (status is null) return;
-        await Send(2);
-        try
-        {
-            using var worker = Process.GetProcessById(status.ProcessId);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-            await worker.WaitForExitAsync(timeout.Token);
-            if (worker.ExitCode != 0) throw new IOException("后台退出时记录保存失败，请检查监测数据后重试。");
-        }
-        catch (ArgumentException) { }
-    }
+    private readonly MonitorWorker worker = new(root, Executable);
+    public Task<MonitorStatus?> Status() => worker.Status();
+
     public async Task EnsureStarted()
     {
         await lifecycle.WaitAsync();
-        try { await StartCore(); }
+        try { RegisterLogin(); await worker.Start(); }
         finally { lifecycle.Release(); }
     }
-    private async Task StartCore()
-    {
-        if (!MonitorData.ReadConfig(root).Enabled) return;
-        if (!File.Exists(Executable)) throw new FileNotFoundException("后台监测程序缺失，请重新安装。", Executable);
-        var status = await Status();
-        string version = FileVersionInfo.GetVersionInfo(Executable).ProductVersion ?? "";
-        if (status is not null)
-        {
-            if (ProductVersion.Compare(status.Version, version) >= 0) return;
-            await StopCore();
-        }
-        using var process = Process.Start(new ProcessStartInfo(Executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, ArgumentList = { "--data-dir", root } });
-        for (int attempt = 0; attempt < 12; attempt++)
-        {
-            if (await Status() is not null) return;
-            if (process?.HasExited == true) break;
-            await Task.Delay(150);
-        }
-        throw new IOException("后台监测未启动，请检查监测配置与安装目录。");
-    }
+
     public async Task SetEnabled(bool enabled)
     {
         await lifecycle.WaitAsync();
@@ -105,8 +53,8 @@ public sealed partial class MonitorClient(string root)
             config.Enabled = enabled; MonitorData.SaveConfig(root, config);
             try
             {
-                if (enabled) { RegisterLogin(); await StartCore(); }
-                else { registry.DeleteValue(Identity, false); await StopCore(); }
+                if (enabled) { RegisterLogin(); await worker.Start(); }
+                else { registry.DeleteValue(Identity, false); await worker.Stop(); }
             }
             catch
             {
@@ -117,7 +65,7 @@ public sealed partial class MonitorClient(string root)
         }
         finally { lifecycle.Release(); }
     }
-    public void RegisterLogin()
+    private void RegisterLogin()
     {
         if (!Installation.Installed || !MonitorData.ReadConfig(root).Enabled) return;
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -148,6 +96,6 @@ public sealed partial class MonitorClient(string root)
                 if (Path.IsPathFullyQualified(candidate) && DesktopHost.Quote(candidate) == argument && MonitorData.Identity(candidate) == name) roots.Add(candidate);
             }
         }
-        foreach (string dataRoot in roots) await new MonitorClient(dataRoot).Stop();
+        foreach (string dataRoot in roots) await new MonitorWorker(dataRoot, Executable).Stop();
     }
 }

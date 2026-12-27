@@ -32,7 +32,7 @@ public sealed class MonitorSettings : UserControl
         check.Click += async (_, _) => await Guard(async () =>
         {
             await client.SyncRecommendations(await client.FindRecommendations());
-            client.RegisterLogin(); await client.EnsureStarted();
+            await client.EnsureStarted();
         });
         enabled.Toggled += async (_, _) => { if (!syncing) await Guard(() => client.SetEnabled(enabled.IsOn)); };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };

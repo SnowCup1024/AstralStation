@@ -33,7 +33,14 @@ public sealed partial class MainWindow : Window
         VersionLabel.Text = AppUpdates.DisplayVersion;
         SystemBackdrop = new MicaBackdrop();
         Root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        session = new(dataRoot, paused, DispatcherQueue);
+        var services = new ServiceCollection()
+            .AddSingleton(_ => new LaunchSession(dataRoot, paused, DispatcherQueue))
+            .AddSingleton(_ => new DesktopHost(WinRT.Interop.WindowNative.GetWindowHandle(this), dataRoot))
+            .AddSingleton(sp => new Dialogs(this, Root, sp.GetRequiredService<LaunchSession>()))
+            .AddSingleton(_ => new MonitorClient(dataRoot))
+            .AddSingleton<SettingsViewModel>()
+            .BuildServiceProvider();
+        session = services.GetRequiredService<LaunchSession>();
 
         session.TasksChanged += SyncMonitoring;
         completionEligible = loginStartup || !session.Scheduler.AllDone;
@@ -44,13 +51,8 @@ public sealed partial class MainWindow : Window
         int width = Math.Min(work.Width, (int)(1040 * scale));
         int height = Math.Min(work.Height, (int)(760 * scale));
         AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
-        desktop = new(WinRT.Interop.WindowNative.GetWindowHandle(this), dataRoot);
-        dialogs = new(this, Root, session);
-        var services = new ServiceCollection()
-            .AddSingleton(session).AddSingleton(desktop).AddSingleton(dialogs)
-            .AddSingleton(new MonitorClient(dataRoot))
-            .AddSingleton<SettingsViewModel>()
-            .BuildServiceProvider();
+        desktop = services.GetRequiredService<DesktopHost>();
+        dialogs = services.GetRequiredService<Dialogs>();
         monitor = services.GetRequiredService<MonitorClient>();
         Root.RequestedTheme = session.Store.Settings.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
         Root.ActualThemeChanged += (_, _) => UpdateCaptionTheme();
@@ -93,7 +95,7 @@ public sealed partial class MainWindow : Window
             if (session.Interacting || session.Scheduler.Launching) { args.Cancel = true; session.DiscoveryCancellation?.Cancel(); return; }
             if (session.Store.Settings.Tray && session.Store.Settings.CloseToTray) { args.Cancel = true; desktop.Minimize(); }
         };
-        Closed += (_, _) => { closed = true; recommendationScan.Cancel(); recommendationScan.Dispose(); completionDialog?.Hide(); services.Dispose(); session.Dispose(); desktop.Dispose(); };
+        Closed += (_, _) => { closed = true; recommendationScan.Cancel(); recommendationScan.Dispose(); completionDialog?.Hide(); services.Dispose(); };
         Root.Loaded += async (_, _) =>
         {
             session.Start(); if (background && session.Store.Settings.Tray) desktop.Minimize();
@@ -111,7 +113,7 @@ public sealed partial class MainWindow : Window
         try
         {
             if (session.Store.Error is null) await monitor.SyncQueue(session.Store.Tasks);
-            monitor.RegisterLogin(); await monitor.EnsureStarted();
+            await monitor.EnsureStarted();
         }
         catch (Exception ex) { await dialogs.Error("今日队列的进程监测同步失败：" + ex.Message); }
     }
@@ -122,7 +124,7 @@ public sealed partial class MainWindow : Window
             var found = await monitor.FindRecommendations(recommendationScan.Token);
             if (closed || session.Store.Error is not null) return;
             await monitor.SyncQueue(session.Store.Tasks, found);
-            monitor.RegisterLogin(); await monitor.EnsureStarted();
+            await monitor.EnsureStarted();
         }
         catch (OperationCanceledException) when (closed) { }
         catch (Exception ex) { if (!closed) await dialogs.Error("推荐游戏的进程监测同步失败：" + ex.Message); }
