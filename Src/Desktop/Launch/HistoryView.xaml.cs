@@ -14,12 +14,7 @@ public sealed partial class HistoryView : UserControl
     private readonly LaunchSession session;
     private readonly Dialogs dialogs;
     private readonly HistoryViewModel model;
-    private DateTime month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private string? selected = DateTime.Today.ToString("yyyy-MM-dd");
-    private List<string> available = [], loadErrors = [];
-    private List<LaunchRecord> merged = [];
     private bool interacting;
-    private DateTime earliest;
 
     public HistoryView(LaunchSession session, Dialogs dialogs)
     {
@@ -54,20 +49,20 @@ public sealed partial class HistoryView : UserControl
     }
     private void RenderMonth()
     {
-        monthTitle.Text = month.ToString("yyyy年M月");
-        previous.IsEnabled = month > earliest;
-        next.IsEnabled = month < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        monthTitle.Text = model.Month.ToString("yyyy年M月");
+        previous.IsEnabled = model.Month > model.Snapshot.Earliest;
+        next.IsEnabled = model.Month < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         calendar.Children.Clear(); calendar.RowDefinitions.Clear();
-        int offset = ((int)month.DayOfWeek + 6) % 7, days = DateTime.DaysInMonth(month.Year, month.Month);
+        int offset = ((int)model.Month.DayOfWeek + 6) % 7, days = DateTime.DaysInMonth(model.Month.Year, model.Month.Month);
         int weeks = (offset + days + 6) / 7;
         for (int row = 0; row <= weeks; row++) calendar.RowDefinitions.Add(new() { Height = new(38) });
         string[] weekdays = ["一", "二", "三", "四", "五", "六", "日"];
         for (int i = 0; i < 7; i++) { var label = new TextBlock { Text = weekdays[i], HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; calendar.Children.Add(label); Grid.SetColumn(label, i); }
         for (int day = 1; day <= days; day++)
         {
-            string key = month.AddDays(day - 1).ToString("yyyy-MM-dd");
-            bool hasRecord = available.BinarySearch(key, StringComparer.Ordinal) >= 0;
-            var button = new ToggleButton { Tag = key, IsChecked = key == selected, Content = day.ToString(), Padding = new(0), Width = 36, Height = 36, MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsEnabled = hasRecord || key == DateTime.Today.ToString("yyyy-MM-dd"), CornerRadius = new(18), BorderThickness = new(hasRecord ? 1.5 : 0) };
+            string key = model.Month.AddDays(day - 1).ToString("yyyy-MM-dd");
+            bool hasRecord = model.Snapshot.Dates.BinarySearch(key, StringComparer.Ordinal) >= 0;
+            var button = new ToggleButton { Tag = key, IsChecked = key == model.Selected, Content = day.ToString(), Padding = new(0), Width = 36, Height = 36, MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsEnabled = hasRecord || key == DateTime.Today.ToString("yyyy-MM-dd"), CornerRadius = new(18), BorderThickness = new(hasRecord ? 1.5 : 0) };
             button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             // Selected dates keep the same fill and text through hover and press.
             foreach (string state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
@@ -80,8 +75,8 @@ public sealed partial class HistoryView : UserControl
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, key);
             button.Click += (_, _) =>
             {
-                selected = key;
-                foreach (var date in calendar.Children.OfType<ToggleButton>()) date.IsChecked = (string)date.Tag == selected;
+                model.Selected = key;
+                foreach (var date in calendar.Children.OfType<ToggleButton>()) date.IsChecked = (string)date.Tag == model.Selected;
                 RenderRecords();
             };
             int cell = offset + day - 1; Grid.SetRow(button, cell / 7 + 1); Grid.SetColumn(button, cell % 7); calendar.Children.Add(button);
@@ -92,38 +87,32 @@ public sealed partial class HistoryView : UserControl
         if (interacting) return;
         try
         {
-            var requested = month;
+            var requested = model.Month;
             var snapshot = await model.RefreshAsync(requested, force);
-            if (requested != month) { RefreshIfNeeded(true); return; }
+            if (requested != model.Month) { RefreshIfNeeded(true); return; }
             if (snapshot is null) return;
-            earliest = snapshot.Earliest;
-            available = snapshot.Dates;
-            selected ??= available.LastOrDefault();
-            merged = snapshot.Records;
-            loadErrors = snapshot.Errors;
             RenderMonth(); RenderRecords();
         }
         catch (Exception ex) { notice.Text = ex.Message; notice.Visibility = Visibility.Visible; }
     }
     private void MoveMonth(int direction)
     {
-        month = month.AddMonths(direction);
-        selected = month == new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1) ? DateTime.Today.ToString("yyyy-MM-dd") : null;
+        model.Move(direction);
         previous.IsEnabled = next.IsEnabled = false;
         RefreshIfNeeded(true);
     }
     private void RenderRecords()
     {
         string? selectedId = (records.SelectedItem as ListViewItem)?.Tag is LaunchRecord old ? old.Id : null;
-        records.Items.Clear(); dateTitle.Text = selected is null ? "运行记录" : selected + " · 运行记录";
-        empty.Text = selected is null ? "本月没有运行记录。" : selected == DateTime.Today.ToString("yyyy-MM-dd") ? "今日没有运行记录。" : "当天没有运行记录。";
-        empty.Visibility = selected is null ? Visibility.Visible : Visibility.Collapsed;
-        if (selected is null) return;
+        records.Items.Clear(); dateTitle.Text = model.Selected is null ? "运行记录" : model.Selected + " · 运行记录";
+        empty.Text = model.Selected is null ? "本月没有运行记录。" : model.Selected == DateTime.Today.ToString("yyyy-MM-dd") ? "今日没有运行记录。" : "当天没有运行记录。";
+        empty.Visibility = model.Selected is null ? Visibility.Visible : Visibility.Collapsed;
         try
         {
-            notice.Text = loadErrors.Count == 0 ? "" : "部分记录无法读取：\n" + string.Join("\n", loadErrors.Distinct());
-            notice.Visibility = loadErrors.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            foreach (var record in merged.Where(r => r.Date == selected))
+            notice.Text = model.Snapshot.Errors.Count == 0 ? "" : "部分记录无法读取：\n" + string.Join("\n", model.Snapshot.Errors.Distinct());
+            notice.Visibility = model.Snapshot.Errors.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (model.Selected is null) return;
+            foreach (var record in model.Snapshot.Records.Where(r => r.Date == model.Selected))
             {
                 var panel = new StackPanel { Spacing = 1 };
                 panel.VerticalAlignment = VerticalAlignment.Center;

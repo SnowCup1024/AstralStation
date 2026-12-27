@@ -13,17 +13,8 @@ public static class AppUpdates
 
     private static bool SetupName(string path) => Regex.IsMatch(Path.GetFileName(path), @"^AstralStation-v[0-9]+\.[0-9]+-(?:Release|Beta-[0-9]+)-Setup\.exe$", RegexOptions.CultureInvariant);
     private static void Open(string target) { using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-    public static Border Card(Dialogs dialogs)
+    public static void Bind(Dialogs dialogs, TextBlock status, Button check, Button local, Button download)
     {
-        var panel = new StackPanel { Spacing = 12 };
-        panel.Children.Add(new TextBlock { Text = "安装与更新", Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
-        var status = new TextBlock { Text = "安装和更新都使用同一个 Setup.exe。首次安装可更改目录，更新沿用原位置，安装前会显示确认。卸载时可选择保留或删除本地数据。", TextWrapping = TextWrapping.Wrap };
-        var check = new Button { Content = "检查更新" };
-        var local = new Button { Content = "打开本地安装包" };
-        var download = new Button { Content = "打开下载页", Visibility = Visibility.Collapsed };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        buttons.Children.Add(check); buttons.Children.Add(local); buttons.Children.Add(download);
-        panel.Children.Add(status); panel.Children.Add(buttons);
         string? releasePage = null;
         check.Click += async (_, _) =>
         {
@@ -50,6 +41,5 @@ public static class AppUpdates
             }
             catch (Exception ex) { await dialogs.Error(ex.Message); }
         };
-        return new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = panel };
     }
 }

@@ -8,6 +8,8 @@ public sealed partial class MonitorClient(string root)
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new();
     private readonly SemaphoreSlim lifecycle = Gates.GetOrAdd(MonitorData.Identity(root), _ => new(1, 1));
 
+    public DateTime ConfigLastWrite => File.GetLastWriteTimeUtc(MonitorData.ConfigPath(root));
+
     public async Task UpdateConfig(Action<MonitorConfig> change)
     {
         await lifecycle.WaitAsync();

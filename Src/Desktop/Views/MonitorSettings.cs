@@ -16,9 +16,9 @@ public sealed class MonitorSettings : UserControl
     private readonly ToggleSwitch enabled = new() { Header = "持续后台监测", OffContent = "关闭", OnContent = "开启" };
     private bool busy, syncing;
     private DateTime displayedConfig;
-    public MonitorSettings(string root, Dialogs dialogs, MonitorClient client)
+    public MonitorSettings(Dialogs dialogs, MonitorClient client)
     {
-        model = new(root, client); this.dialogs = dialogs; this.client = client;
+        model = new(client); this.dialogs = dialogs; this.client = client;
         var panel = new StackPanel { Spacing = 12 };
         Content = new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = panel };
         panel.Children.Add(new TextBlock { Text = "实时进程监测", Style = (Style)Application.Current.Resources["SectionTitleStyle"] });

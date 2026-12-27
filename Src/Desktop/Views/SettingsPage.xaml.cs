@@ -14,8 +14,8 @@ public sealed partial class SettingsPage : UserControl
         Model = model;
         this.applyTheme = applyTheme;
         InitializeComponent();
-        UpdateCard.Content = AppUpdates.Card(dialogs);
-        MonitoringCard.Content = new MonitorSettings(model.DataPath, dialogs, monitor);
+        AppUpdates.Bind(dialogs, UpdateStatus, CheckUpdate, OpenSetup, Download);
+        MonitoringCard.Content = new MonitorSettings(dialogs, monitor);
         Model.PropertyChanged += (_, _) => ShowError();
         Model.Error = loginError ?? "";
         Refresh();

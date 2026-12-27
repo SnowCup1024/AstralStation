@@ -2,9 +2,9 @@ using AstralStation.Monitoring;
 
 namespace AstralStation.Services;
 
-internal sealed class MonitorSettingsViewModel(string root, MonitorClient client)
+internal sealed class MonitorSettingsViewModel(MonitorClient client)
 {
-    public DateTime LastWrite => File.GetLastWriteTimeUtc(MonitorData.ConfigPath(root));
+    public DateTime LastWrite => client.ConfigLastWrite;
 
     public Task Remove(MonitorGame game) => client.UpdateConfig(next =>
     {
