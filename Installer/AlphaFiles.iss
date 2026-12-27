@@ -1,4 +1,4 @@
-; Alpha 10.8 / Alpha Release win-x64 ResolvedFileToPublish. Empty digest denotes a product-owned build output.
+// Alpha 10.8 / Alpha Release win-x64 ResolvedFileToPublish. Empty digest denotes a product-owned build output.
   RemoveAlphaFile('Assets\App.png', '0232e0b4ee0fc3c4efa0386d7d774d7f7bd2b149e4fee7492960f2206a93ef82');
   RemoveAlphaFile('AstralStation.deps.json', '');
   RemoveAlphaFile('AstralStation.dll', '');

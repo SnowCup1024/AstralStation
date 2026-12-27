@@ -27,7 +27,7 @@ public sealed class HistoryQuery(LaunchStore store)
         catch (Exception ex) { loadErrors.Add(key + " 启动队列：" + ex.Message); }
         ReadMonitor(key, config, entries, loadErrors);
         // Alpha records without a captured reset time may belong to the previous day.
-        if (month.AddMonths(1) <= DateTime.Today)
+        if (month < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1))
             ReadMonitor(month.AddMonths(1).ToString("yyyy-MM"), config, entries, loadErrors, boundaryOnly: true);
         entries.RemoveAll(r => !r.Date.StartsWith(key, StringComparison.Ordinal) || string.CompareOrdinal(r.Date, DateTime.Today.ToString("yyyy-MM-dd")) > 0);
         // Queue records may point to a shortcut. Link them through the existing queue ID
@@ -86,7 +86,9 @@ public sealed class HistoryQuery(LaunchStore store)
         Include(store.Paths.MonitorHistory);
         Include(Path.Combine(store.Root, "History"));
         Include(Path.Combine(MonitorData.DirectoryAt(store.Root), "History"), true);
-        return new(first.Year, first.Month, 1);
+        var boundary = new DateTime(first.Year, first.Month, 1);
+        return first.Day == 1 && boundary > DateTime.MinValue && Directory.Exists(Path.Combine(MonitorData.DirectoryAt(store.Root), "History", first.ToString("yyyy-MM-dd")))
+            ? boundary.AddMonths(-1) : boundary;
     }
 
     private void ReadMonitor(string key, MonitorConfig config, List<LaunchRecord> entries, List<string> errors, bool boundaryOnly = false)

@@ -49,11 +49,11 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 
 ### 工程与本地打包
 
-[解决方案](AstralStation.slnx) 收录 四个工程。Core 定义模型和业务规则，不依赖其他项目。Infrastructure 实现平台和数据访问，仅引用 Core。Desktop 与 Monitor 分别引用这两个类库，彼此独立。WinUI、MVVM 和依赖注入仅用于 Desktop，图片与图标位于 Src/Desktop/Assets。SteamLaunchPage 只在主程序中编译。Infrastructure/Steam 分离安装识别、元数据、键值解析和文件事务。后台只调用配置检查，不执行编辑操作。LaunchSession 驱动 Scheduler，CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。Infrastructure/Windows 管理系统操作，Monitoring 负责后台通信，Storage 负责持久化。Desktop 使用 CommunityToolkit.Mvvm，窗口创建时注册共享服务并在关闭时释放。Views 使用 XAML，ViewModels 管理状态与命令，窗口和弹窗交互留在视图。公共构建属性在 Directory.Build.props，安装向导在 Installer。
+[解决方案](AstralStation.slnx) 收录四个工程。Core 定义模型和业务规则，不依赖其他项目。Infrastructure 实现平台和数据访问，仅引用 Core。Desktop 与 Monitor 分别引用这两个类库，彼此独立。WinUI、MVVM 和依赖注入仅用于 Desktop，图片与图标位于 Src/Desktop/Assets。SteamLaunchPage 只在主程序中编译。Infrastructure/Steam 分离安装识别、元数据、键值解析和文件事务。后台只调用配置检查，不执行编辑操作。LaunchSession 驱动 Scheduler，CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。Infrastructure/Windows 管理系统操作，Monitoring 负责后台通信，Storage 负责持久化。Desktop 使用 CommunityToolkit.Mvvm，窗口创建时注册共享服务并在关闭时释放。Views 使用 XAML，ViewModels 管理状态与命令，窗口和弹窗交互留在视图。公共构建属性在 Directory.Build.props，安装向导在 Installer。
 
 Windows x64 上使用 global.json 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。编译器放入 PATH 或 .build/Tools/Inno，也可传入 -InnoCompiler 指定路径。在仓库根目录执行 [Scripts/Build.ps1](Scripts/Build.ps1)，输出到 .build/<标签>/AstralStation-<标签>-Setup.exe。
 
-主程序与同目录的独立后台各自打为单文件。主程序启动时由 .NET 解压 WinUI 资源，定位安装目录使用实际进程路径。Steam 启动选项需重新复制。Inno Setup 另行生成卸载程序及数据文件。
+构建脚本在 Stage 中检查两个程序的四段版本与安装包显示版本，通过后替换同名安装包。主程序与同目录的独立后台各自打为单文件。主程序启动时由 .NET 解压 WinUI 资源，定位安装目录使用实际进程路径。Steam 启动选项需重新复制。Inno Setup 另行生成卸载程序及数据文件。
 
 升级成功后按 Installer/AlphaFiles.iss 清理已知旧文件，运行库内容不符、文件被占用或路径经过链接时保留。清单由 Alpha 两版共用的 win-x64 发布项目项生成。
 

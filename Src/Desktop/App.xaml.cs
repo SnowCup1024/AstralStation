@@ -19,10 +19,10 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var arguments = Environment.GetCommandLineArgs();
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AstralStation", "Launch");
+        string root = Monitoring.MonitorData.DefaultRoot;
         int index = Array.IndexOf(arguments, "--data-dir");
         if (index >= 0 && index + 1 < arguments.Length) root = Path.GetFullPath(arguments[index + 1]);
-        dataRoot = root;
+        dataRoot = new Storage.DataPaths(root).Logs;
         bool repairOnly = arguments.Contains("--repair-login-startup");
         string? loginError = null;
         // Update before single-instance routing: an existing window may prevent this launch from creating a new one.
@@ -30,7 +30,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             loginError = ex.Message;
-            try { Directory.CreateDirectory(root); File.AppendAllText(Path.Combine(root, "startup-error.log"), DateTime.Now + "\n" + ex + "\n"); } catch { }
+            try { Directory.CreateDirectory(dataRoot); File.AppendAllText(Path.Combine(dataRoot, "startup-error.log"), DateTime.Now + "\n" + ex + "\n"); } catch { }
         }
         if (repairOnly) { if (loginError is not null) Environment.ExitCode = 1; Exit(); return; }
         mutex = new Mutex(true, "Local\\" + DesktopHost.Identity(root), out bool first);

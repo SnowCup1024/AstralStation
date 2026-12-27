@@ -5,6 +5,10 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
     [version]$version = ([xml](Get-Content -Raw Version.props)).Project.PropertyGroup.Version
+    if ($version.Build -lt 1 -or $version.Revision -lt 0 -or
+        [Math]::Max([Math]::Max($version.Major, $version.Minor), [Math]::Max($version.Build, $version.Revision)) -gt 65534) {
+        throw 'Version.props 必须提供有效的四段版本和正数阶段。'
+    }
     $suffix = if ($version.Revision -eq 0) { 'Release' } else { "Beta-$($version.Build)" }
     $tag = "v$($version.ToString(2))-$suffix"
     $display = $tag.Replace('-', ' ')
@@ -32,8 +36,14 @@ try {
             Remove-Item -LiteralPath $absolute -Recurse -Force
         }
     }
+    $package = Join-Path $buildRoot 'Stage/Package'
+    foreach ($dir in $buildRoot, (Join-Path $buildRoot 'Stage'), $release) {
+        if ((Test-Path -LiteralPath $dir) -and ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "输出目录不能经过链接：$dir"
+        }
+    }
     Clear-Generated $stage
-    Clear-Generated $release
+    Clear-Generated $package
     dotnet publish Src/Desktop/AstralStation.csproj -c Release -r win-x64 --self-contained true -o $stage
     if ($LASTEXITCODE -ne 0) { throw '应用发布失败。' }
     dotnet publish Src/Monitor/AstralStation.Monitor.csproj -c Release -r win-x64 --self-contained true -o $stage
@@ -59,7 +69,14 @@ try {
         $entries.Add(('Source: "{0}"; DestDir: "{1}"; Flags: ignoreversion; Check: NeedsFile(''{2}'', ''{3}'')' -f $file.FullName, $destination, $argument, $digest))
     }
     [IO.File]::WriteAllLines($fileList, $entries, [Text.UTF8Encoding]::new($false))
-    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DTag='+$tag) ('/DFileVersion='+$version) ('/DAppIcon='+(Join-Path $root 'Src/Desktop/Assets/App.ico')) (Join-Path $root 'Installer/Setup.iss')
+    [IO.Directory]::CreateDirectory($package) | Out-Null
+    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$package) ('/DDisplayVersion='+$display) ('/DTag='+$tag) ('/DFileVersion='+$version) ('/DAppIcon='+(Join-Path $root 'Src/Desktop/Assets/App.ico')) (Join-Path $root 'Installer/Setup.iss')
     if ($LASTEXITCODE -ne 0) { throw '安装器构建失败。' }
-    Get-Item -LiteralPath (Join-Path $release ('AstralStation-'+$tag+'-Setup.exe')) | Select-Object FullName,Length
+    $name = "AstralStation-$tag-Setup.exe"
+    $setup = Get-Item -LiteralPath (Join-Path $package $name)
+    if ($setup.Length -eq 0 -or $setup.VersionInfo.ProductVersion.Trim() -ne $display) { throw '安装包版本校验失败。' }
+    [IO.Directory]::CreateDirectory($release) | Out-Null
+    $destination = Join-Path $release $name
+    [IO.File]::Move($setup.FullName, $destination, $true)
+    Get-Item -LiteralPath $destination | Select-Object FullName,Length
 } finally { Pop-Location }
