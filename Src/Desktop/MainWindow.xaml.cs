@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,18 +25,16 @@ public sealed partial class MainWindow : Window
     private ContentDialog? completionDialog;
     private TextBlock? countdownText;
     private IDisposable? trayScope;
-    private string? loginError;
     private readonly Dictionary<long, FocusRequest> running = [];
     private sealed class FocusRequest(LaunchTask task) { public LaunchTask Task = task; public bool Minimized, Attempted; public double Deadline; }
     public MainWindow(string dataRoot, bool paused, bool background, bool loginStartup, string? loginError = null)
     {
-        this.loginError = loginError;
         InitializeComponent();
         VersionLabel.Text = AppUpdates.DisplayVersion;
         SystemBackdrop = new MicaBackdrop();
         Root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         session = new(dataRoot, paused, DispatcherQueue);
-        monitor = new(dataRoot);
+
         session.TasksChanged += SyncMonitoring;
         completionEligible = loginStartup || !session.Scheduler.AllDone;
         ExtendsContentIntoTitleBar = true;
@@ -47,6 +46,12 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         desktop = new(WinRT.Interop.WindowNative.GetWindowHandle(this), dataRoot);
         dialogs = new(this, Root, session);
+        var services = new ServiceCollection()
+            .AddSingleton(session).AddSingleton(desktop).AddSingleton(dialogs)
+            .AddSingleton(new MonitorClient(dataRoot))
+            .AddSingleton<SettingsViewModel>()
+            .BuildServiceProvider();
+        monitor = services.GetRequiredService<MonitorClient>();
         Root.RequestedTheme = session.Store.Settings.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
         Root.ActualThemeChanged += (_, _) => UpdateCaptionTheme();
         UpdateCaptionTheme();
@@ -61,8 +66,9 @@ public sealed partial class MainWindow : Window
             try { return new SteamLaunchPage(dialogs, monitor, testSteam is null ? null : Path.Combine(dataRoot, "SteamLaunch", SteamLaunch.AppId), testSteam); }
             catch (Exception ex) { return Intro("Steam 启动国服", "无法读取配置", ex.Message); }
         };
-        routes["settings"] = Settings;
-        routes["about"] = () => Intro("关于星间驿站", AppUpdates.DisplayVersion, "游戏启动管理与运行时间记录。\n\nC# · WinUI\n仅提供简体中文界面。");
+        routes["settings"] = () => new SettingsPage(services.GetRequiredService<SettingsViewModel>(),
+            dialogs, monitor, loginError, theme => Root.RequestedTheme = (ElementTheme)theme);
+        routes["about"] = () => new AboutPage();
         Navigation.SelectedItem = Navigation.MenuItems[0];
         session.RunsChanged += events => { foreach (var item in events) { if (item.Started) { completionEligible = true; keepOpen = false; if (item.LaunchedHere) running[item.Serial] = new(item.Task); CancelCountdown(); } else running.Remove(item.Serial); } };
         session.Changed += UpdateLifecycle;
@@ -83,7 +89,7 @@ public sealed partial class MainWindow : Window
             if (session.Interacting || session.Scheduler.Launching) { args.Cancel = true; session.DiscoveryCancellation?.Cancel(); return; }
             if (session.Store.Settings.Tray && session.Store.Settings.CloseToTray) { args.Cancel = true; desktop.Minimize(); }
         };
-        Closed += (_, _) => { closed = true; recommendationScan.Cancel(); recommendationScan.Dispose(); completionDialog?.Hide(); session.Dispose(); desktop.Dispose(); };
+        Closed += (_, _) => { closed = true; recommendationScan.Cancel(); recommendationScan.Dispose(); completionDialog?.Hide(); services.Dispose(); session.Dispose(); desktop.Dispose(); };
         Root.Loaded += async (_, _) =>
         {
             session.Start(); if (background && session.Store.Settings.Tray) desktop.Minimize();

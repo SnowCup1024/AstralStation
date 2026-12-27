@@ -1,0 +1,62 @@
+<UserControl x:Class="AstralStation.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="16,12" Spacing="12">
+      <TextBlock Text="设置" Style="{StaticResource PageTitleStyle}"/>
+      <InfoBar x:Name="Notice" Severity="Error" IsClosable="False"/>
+      <Border Style="{StaticResource SectionCard}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="外观" Style="{StaticResource SectionTitleStyle}"/>
+          <ComboBox x:Name="ThemeChoice" Header="应用主题" MinWidth="240" SelectionChanged="Changed">
+            <ComboBoxItem Content="跟随系统"/><ComboBoxItem Content="浅色"/><ComboBoxItem Content="深色"/>
+          </ComboBox>
+        </StackPanel>
+      </Border>
+      <ContentPresenter x:Name="UpdateCard"/>
+      <Border Style="{StaticResource SectionCard}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="启动管理" Style="{StaticResource SectionTitleStyle}"/>
+          <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="全部任务完成并退出后" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" x:Name="AutoClose" Width="220" AutomationProperties.Name="全部任务完成并退出后" SelectionChanged="Changed">
+              <ComboBoxItem Content="保持打开"/><ComboBoxItem Content="倒计时 15 秒后退出"/>
+            </ComboBox>
+          </Grid>
+          <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="允许托盘后台运行" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" x:Name="Tray" Width="220" AutomationProperties.Name="允许托盘后台运行" SelectionChanged="Changed">
+              <ComboBoxItem Content="关闭"/><ComboBoxItem Content="最小化时收入托盘"/>
+            </ComboBox>
+          </Grid>
+          <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="关闭窗口时" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" x:Name="CloseToTray" Width="220" AutomationProperties.Name="关闭窗口时" SelectionChanged="Changed">
+              <ComboBoxItem Content="直接退出"/><ComboBoxItem Content="最小化"/>
+            </ComboBox>
+          </Grid>
+          <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="Windows 登录时启动" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" x:Name="Login" Width="220" AutomationProperties.Name="Windows 登录时启动" SelectionChanged="Changed">
+              <ComboBoxItem Content="关闭"/><ComboBoxItem Content="开启"/>
+            </ComboBox>
+          </Grid>
+          <TextBlock Text="手动打开已完成的队列时保持窗口打开。任务运行、保存失败或操作弹窗期间不会自动退出。" FontSize="13"/>
+        </StackPanel>
+      </Border>
+      <ContentPresenter x:Name="MonitoringCard"/>
+      <Border Style="{StaticResource SectionCard}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="本地数据" Style="{StaticResource SectionTitleStyle}"/>
+          <TextBlock Text="{x:Bind Model.DataPath}" IsTextSelectionEnabled="True"/>
+          <Button Content="打开数据目录" Command="{x:Bind Model.OpenFolder}"/>
+          <TextBlock Text="任务、状态和历史以 JSON 保存。退出应用不会关闭游戏。" FontSize="13"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
