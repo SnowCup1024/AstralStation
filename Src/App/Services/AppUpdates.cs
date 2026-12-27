@@ -11,7 +11,20 @@ namespace AstralStation.Services;
 public static class AppUpdates
 {
     public const string Repository = "https://github.com/SnowCup1024/AstralStation";
-    public static string DisplayVersion => typeof(AppUpdates).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "AstralDisplayVersion").Value!;
+    private static readonly Version Current = typeof(AppUpdates).Assembly.GetName().Version!;
+    public static string DisplayVersion => Current.Revision == 0
+        ? $"v{Current.ToString(2)} Release"
+        : $"v{Current.ToString(2)} Beta {Current.Build}.{Current.Revision}";
+
+    // Tags omit the round. Only a later stage or a stable release is distinguishable.
+    private static Version? ReleaseOrder(string tag)
+    {
+        var match = Regex.Match(tag, @"^v([0-9]+\.[0-9]+)-(Release|Beta-([0-9]+))$");
+        if (!match.Success || !Version.TryParse(match.Groups[1].Value, out var core)) return null;
+        int stage = int.MaxValue;
+        if (match.Groups[3].Success && !int.TryParse(match.Groups[3].Value, out stage)) return null;
+        return new Version(core.Major, core.Minor, stage, 0);
+    }
     public static string? InstalledExe
     {
         get
@@ -24,7 +37,7 @@ public static class AppUpdates
         }
     }
     public static bool Installed => InstalledExe is not null;
-    private static bool SetupName(string path) => Regex.IsMatch(Path.GetFileName(path), @"^AstralStation-Alpha-(?:Release|[0-9]+(?:\.[0-9]+){1,2})-Setup\.exe$", RegexOptions.CultureInvariant);
+    private static bool SetupName(string path) => Regex.IsMatch(Path.GetFileName(path), @"^AstralStation-v[0-9]+\.[0-9]+-(?:Release|Beta-[0-9]+)-Setup\.exe$", RegexOptions.CultureInvariant);
     private static void Open(string target) { using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
     public static Border Card(Dialogs dialogs)
     {
@@ -45,19 +58,21 @@ public static class AppUpdates
             try
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("AstralStation/" + DisplayVersion);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("AstralStation/" + Current);
                 using var json = JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/SnowCup1024/AstralStation/releases?per_page=20"));
-                string current = typeof(AppUpdates).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-                string latest = current;
+                var latest = Current.Revision == 0 ? new Version(Current.Major, Current.Minor, int.MaxValue, 0) : Current;
+                releasePage = null;
+                string label = "";
                 foreach (var release in json.RootElement.EnumerateArray())
                 {
-                    string version = release.GetProperty("tag_name").GetString()?.TrimStart('v') ?? "";
-                    if (release.GetProperty("draft").GetBoolean() || DesktopHost.CompareVersions(version, latest) <= 0 || !release.GetProperty("assets").EnumerateArray().Any(a => SetupName(a.GetProperty("name").GetString() ?? ""))) continue;
+                    string tag = release.GetProperty("tag_name").GetString() ?? "";
+                    if (release.GetProperty("draft").GetBoolean() || ReleaseOrder(tag) is not Version version || version <= latest || !release.GetProperty("assets").EnumerateArray().Any(a => a.GetProperty("name").GetString() == $"AstralStation-{tag}-Setup.exe")) continue;
                     latest = version;
+                    label = tag.Replace('-', ' ');
                     releasePage = release.GetProperty("html_url").GetString();
                 }
-                download.Visibility = latest == current ? Visibility.Collapsed : Visibility.Visible;
-                status.Text = latest == current ? "没有可用的新版 Setup 安装包。" : "可更新至 " + latest + "，请下载并运行同一个安装程序。";
+                download.Visibility = releasePage is null ? Visibility.Collapsed : Visibility.Visible;
+                status.Text = releasePage is null ? "没有可用的新版 Setup 安装包。" : "可更新至 " + label + "，请下载并运行同一个安装程序。";
             }
             catch (Exception ex) { status.Text = "检查失败，可重试：" + ex.Message; }
             finally { check.IsEnabled = true; }
@@ -68,7 +83,7 @@ public static class AppUpdates
             try
             {
                 string? file = await dialogs.Pick(".exe"); if (file is null) return;
-                if (!SetupName(file)) throw new InvalidOperationException("请选择 AstralStation-Alpha-版本-Setup.exe 安装包。");
+                if (!SetupName(file)) throw new InvalidOperationException("请选择 AstralStation-版本-Setup.exe 安装包。");
                 Open(file);
             }
             catch (Exception ex) { await dialogs.Error(ex.Message); }

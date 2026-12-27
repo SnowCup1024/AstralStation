@@ -1,16 +1,17 @@
 [CmdletBinding()]
 param([string]$InnoCompiler)
 $ErrorActionPreference = 'Stop'
-Push-Location -LiteralPath $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot
+Push-Location -LiteralPath $root
 try {
-    [xml]$metadata = Get-Content -LiteralPath Directory.Build.props
-    $display = [string]$metadata.Project.PropertyGroup.AstralDisplayVersion
-    $installVersion = [string]$metadata.Project.PropertyGroup.AstralInstallVersion
-    $version = [string]$metadata.Project.PropertyGroup.Version
-    $revision = [int]($version -replace '^.*-alpha\.', '')
-    $buildRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '.build'))
+    [version]$version = ([xml](Get-Content -Raw Version.props)).Project.PropertyGroup.Version
+    $suffix = if ($version.Revision -eq 0) { 'Release' } else { "Beta-$($version.Build)" }
+    $tag = "v$($version.ToString(2))-$suffix"
+    $display = $tag.Replace('-', ' ')
+    if ($version.Revision -gt 0) { $display += ".$($version.Revision)" }
+    $buildRoot = [IO.Path]::GetFullPath((Join-Path $root '.build'))
     $stage = Join-Path $buildRoot 'Stage/App'
-    $release = Join-Path $buildRoot ('Alpha-' + $display)
+    $release = Join-Path $buildRoot $tag
     if (!$InnoCompiler) {
         $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
         if ($command) { $InnoCompiler = $command.Source }
@@ -33,9 +34,9 @@ try {
     }
     Clear-Generated $stage
     Clear-Generated $release
-    dotnet publish App/AstralStation.csproj -c Release -r win-x64 --self-contained true -o $stage
+    dotnet publish Src/App/AstralStation.csproj -c Release -r win-x64 --self-contained true -o $stage
     if ($LASTEXITCODE -ne 0) { throw '应用发布失败。' }
-    dotnet publish Monitor/AstralStation.Monitor.csproj -c Release -r win-x64 --self-contained true -o (Join-Path $stage 'Monitor')
+    dotnet publish Src/Monitor/AstralStation.Monitor.csproj -c Release -r win-x64 --self-contained true -o (Join-Path $stage 'Monitor')
     if ($LASTEXITCODE -ne 0) { throw '后台发布失败。' }
     # Give Inno Setup the identity of each packaged file, so its native Check callback
     # can skip identical installed files before decompressing or replacing them.
@@ -57,7 +58,7 @@ try {
         }
     }
     [IO.File]::WriteAllLines($fileList, $entries, [Text.UTF8Encoding]::new($false))
-    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DInstallVersion='+$installVersion) ('/DFileVersion=1.0.0.'+$revision) ('/DAppIcon='+(Join-Path $PSScriptRoot 'App/Assets/App.ico')) (Join-Path $PSScriptRoot 'Installer/Setup.iss')
+    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DTag='+$tag) ('/DFileVersion='+$version) ('/DAppIcon='+(Join-Path $root 'Src/App/Assets/App.ico')) (Join-Path $root 'Installer/Setup.iss')
     if ($LASTEXITCODE -ne 0) { throw '安装器构建失败。' }
-    Get-Item -LiteralPath (Join-Path $release ('AstralStation-Alpha-'+$display+'-Setup.exe')) | Select-Object FullName,Length
+    Get-Item -LiteralPath (Join-Path $release ('AstralStation-'+$tag+'-Setup.exe')) | Select-Object FullName,Length
 } finally { Pop-Location }

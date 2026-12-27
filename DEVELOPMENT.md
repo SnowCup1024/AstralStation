@@ -4,7 +4,7 @@
 
 ## 重构边界
 
-星间驿站是简体中文 Windows 游戏工具箱。v2.0 从 [Alpha Release](https://github.com/SnowCup1024/AstralStation/releases/tag/alpha-release) 开始重构。旧版功能演变见 [Alpha 更新记录](Docs/Changelog/Alpha.md)。
+星间驿站是游戏启动管理与运行时间记录工具。v2.0 从 [Alpha Release](https://github.com/SnowCup1024/AstralStation/releases/tag/alpha-release) 开始重构。旧版功能演变见 [Alpha 更新记录](Docs/Changelog/Alpha.md)。
 
 - **兼容基线**为 Alpha 10.8，覆盖其后的 Alpha Release。旧用户应能升级并继续使用已有任务、设置、运行历史和自定义脚本。变更存储格式时明确旧数据的读取、转换和失败恢复方式。更早版本的支持范围尚未确定。
 - **数据安全**贯穿重构。退出、更新或卸载工具箱不能结束游戏或丢失用户数据。保存失败时保留原数据，禁止静默覆盖。卸载默认保留数据，删除需要用户明确选择并再次确认，保护自定义目录、游戏文件和 Steam 文件。
@@ -12,7 +12,7 @@
 
 ## 版本命名
 
-v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Directory.Build.props](Directory.Build.props) 为统一来源，程序集、Windows 文件版本、产品版本和更新比较使用相同的四段数字，按段比较。显示名称与产物名由数字派生。
+v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Version.props](Version.props) 为统一来源，程序集、Windows 文件版本、产品版本和更新比较使用相同的四段数字，按段比较。显示名称与产物名由数字派生。
 
 | 内部版本 | 软件显示 | GitHub 发布标题 | 标签 |
 | --- | --- | --- | --- |
@@ -43,14 +43,10 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Dire
 
 旧版 `--data-dir` 只指定数据目录，`--steam-root` 只覆盖部分 Steam 路径。涉及登录启动、注册表、快捷方式或进程控制时，另行核实隔离范围。临时配置、样本与验证脚本集中放在 `.build` 的独立临时目录。
 
-### 当前 Alpha 构建
+### 工程与本地打包
 
-现有工程使用 C#、WinUI 3、[global.json](global.json) 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。Windows x64 环境下将 `ISCC.exe` 放入 PATH 或 `.build/Tools/Inno/`，也可通过 `-InnoCompiler` 指定完整路径。
+[解决方案](AstralStation.slnx) 收录 Src/App 主程序和 Src/Monitor 后台，共享协议放在 Src/Monitoring。应用图片与图标归属 Src/App/Assets。公共构建属性在 Directory.Build.props，安装向导在 Installer。
 
-```powershell
-./Build.ps1
-```
-
-[Build.ps1](Build.ps1) 自包含发布主程序和后台，生成 `.build/Alpha-Release/AstralStation-Alpha-Release-Setup.exe`。当前内部版本为 `1.0.0-alpha.109`，安装比较值为 `10.9`。切换 v2.0 时需核对旧版安装识别、版本比较、界面、更新入口及打包脚本，届时更新本节。
+Windows x64 上使用 global.json 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。编译器放入 PATH 或 .build/Tools/Inno，也可传入 -InnoCompiler 指定路径。在仓库根目录执行 [Scripts/Build.ps1](Scripts/Build.ps1)，输出到 .build/<标签>/AstralStation-<标签>-Setup.exe。
 
 交付后清理旧构建、缓存与临时产物，保留当前安装包和编译工具。递归删除前核实绝对路径位于本仓库 `.build` 或明确的临时目录，排除链接越界。

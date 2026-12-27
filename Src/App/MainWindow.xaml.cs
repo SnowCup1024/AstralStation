@@ -31,7 +31,7 @@ public sealed partial class MainWindow : Window
     {
         this.loginError = loginError;
         InitializeComponent();
-        VersionLabel.Text = "Alpha " + AppUpdates.DisplayVersion;
+        VersionLabel.Text = AppUpdates.DisplayVersion;
         SystemBackdrop = new MicaBackdrop();
         Root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         session = new(dataRoot, paused, DispatcherQueue);
@@ -62,7 +62,7 @@ public sealed partial class MainWindow : Window
             catch (Exception ex) { return Intro("Steam 启动国服", "无法读取配置", ex.Message); }
         };
         routes["settings"] = Settings;
-        routes["about"] = () => Intro("关于星间驿站", "Alpha " + AppUpdates.DisplayVersion, "属于自己的游戏工具集合。\n\nC# · WinUI\n仅提供简体中文界面。");
+        routes["about"] = () => Intro("关于星间驿站", AppUpdates.DisplayVersion, "游戏启动管理与运行时间记录。\n\nC# · WinUI\n仅提供简体中文界面。");
         Navigation.SelectedItem = Navigation.MenuItems[0];
         session.RunsChanged += events => { foreach (var item in events) { if (item.Started) { completionEligible = true; keepOpen = false; if (item.LaunchedHere) running[item.Serial] = new(item.Task); CancelCountdown(); } else running.Remove(item.Serial); } };
         session.Changed += UpdateLifecycle;

@@ -17,11 +17,11 @@
 [Setup]
 AppId=AstralStation
 AppName=星间驿站
-AppVersion=Alpha {#DisplayVersion}
-AppVerName=星间驿站 Alpha {#DisplayVersion}
+AppVersion={#DisplayVersion}
+AppVerName=星间驿站 {#DisplayVersion}
 VersionInfoVersion={#FileVersion}
-VersionInfoTextVersion=Alpha {#DisplayVersion}
-VersionInfoProductTextVersion=Alpha {#DisplayVersion}
+VersionInfoTextVersion={#DisplayVersion}
+VersionInfoProductTextVersion={#DisplayVersion}
 DefaultDirName={code:InitialDirectory}
 UsePreviousAppDir=yes
 DisableDirPage=no
@@ -36,7 +36,7 @@ AllowRootDirectory=no
 AllowUNCPath=no
 AppendDefaultDirName=no
 OutputDir={#OutputPath}
-OutputBaseFilename=AstralStation-Alpha-{#DisplayVersion}-Setup
+OutputBaseFilename=AstralStation-{#Tag}-Setup
 SetupIconFile={#AppIcon}
 UninstallDisplayIcon={app}\AstralStation.exe
 UninstallDisplayName=星间驿站
@@ -55,7 +55,7 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 
 [Registry]
 Root: HKCU; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "InstallVersion"; ValueData: "{#DisplayVersion}"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "InstallVersion"; ValueData: "{#FileVersion}"; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{userprograms}\星间驿站\星间驿站"; Filename: "{app}\AstralStation.exe"
@@ -198,10 +198,12 @@ begin
     RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'DisplayVersion', PreviousVersion);
   if (PreviousVersion = '') and RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallDir', Registered) and SameDirectory(Directory, Registered) then
     RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', PreviousVersion);
-  if Pos('Alpha ', PreviousVersion) = 1 then Delete(PreviousVersion, 1, 6);
+  if Pos('v', PreviousVersion) = 1 then
+    RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', PreviousVersion);
   if PreviousVersion <> '' then begin
-    if PreviousVersion = '{#DisplayVersion}' then InstallMode := '修复安装'
-    else if StrToVersion(PreviousVersion, Installed) and StrToVersion('{#InstallVersion}', Current) then begin
+    if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = 'Release') or
+       (PreviousVersion = '10.8') then InstallMode := '更新'
+    else if StrToVersion(PreviousVersion, Installed) and StrToVersion('{#FileVersion}', Current) then begin
       if ComparePackedVersion(Installed, Current) < 0 then InstallMode := '更新'
       else if ComparePackedVersion(Installed, Current) = 0 then InstallMode := '修复安装'
       else InstallMode := '禁止降级';
@@ -214,7 +216,7 @@ end;
 function InstallDescription: String;
 begin
   Result := InstallMode;
-  if PreviousVersion <> '' then Result := Result + '：Alpha ' + PreviousVersion + ' → Alpha {#DisplayVersion}';
+  if PreviousVersion <> '' then Result := Result + '：' + PreviousVersion + ' → {#DisplayVersion}';
   Result := Result + #13#10 + '只安装新增、内容有变化或需要修复的文件，相同文件保持原样。';
 end;
 
@@ -294,7 +296,7 @@ begin
   if Result then begin
     DetectInstallMode(Selected);
     if InstallMode = '禁止降级' then begin
-      MsgBox('已安装 Alpha ' + PreviousVersion + '，不能使用旧版安装器覆盖新版。', mbError, MB_OK);
+      MsgBox('已安装 ' + PreviousVersion + '，不能使用旧版安装器覆盖新版。', mbError, MB_OK);
       Result := False;
     end;
   end;
