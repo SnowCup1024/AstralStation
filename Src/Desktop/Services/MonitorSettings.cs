@@ -8,7 +8,7 @@ namespace AstralStation.Services;
 // A card in global settings; monitoring never creates launch tasks or executes a candidate.
 public sealed class MonitorSettings : UserControl
 {
-    private readonly string root;
+    private readonly MonitorSettingsViewModel model;
     private readonly Dialogs dialogs;
     private readonly MonitorClient client;
     private readonly StackPanel games = new() { Spacing = 8 };
@@ -18,7 +18,7 @@ public sealed class MonitorSettings : UserControl
     private DateTime displayedConfig;
     public MonitorSettings(string root, Dialogs dialogs, MonitorClient client)
     {
-        this.root = root; this.dialogs = dialogs; this.client = client;
+        model = new(root, client); this.dialogs = dialogs; this.client = client;
         var panel = new StackPanel { Spacing = 12 };
         Content = new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = panel };
         panel.Children.Add(new TextBlock { Text = "实时进程监测", Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
@@ -43,7 +43,7 @@ public sealed class MonitorSettings : UserControl
             checking = true;
             try
             {
-                if (File.GetLastWriteTimeUtc(MonitorData.ConfigPath(root)) != displayedConfig) await Refresh();
+                if (model.LastWrite != displayedConfig) await Refresh();
                 else await RefreshStatus(client.ReadConfig());
             }
             catch (Exception ex) { status.Text = ex.Message; }
@@ -65,7 +65,7 @@ public sealed class MonitorSettings : UserControl
         syncing = true;
         try
         {
-            displayedConfig = File.GetLastWriteTimeUtc(MonitorData.ConfigPath(root));
+            displayedConfig = model.LastWrite;
             var config = client.ReadConfig(); enabled.IsOn = config.Enabled; games.Children.Clear();
             if (config.Games.Count == 0) games.Children.Add(new TextBlock { Text = "尚未添加监测对象。可使用推荐添加或手动添加。", TextWrapping = TextWrapping.Wrap });
             foreach (var game in config.Games)
@@ -86,8 +86,7 @@ public sealed class MonitorSettings : UserControl
                 remove.Click += async (_, _) => await Guard(async () =>
                 {
                     if (!await dialogs.Confirm("移除监测", game.Path + "\n停止此项监测，保留历史记录和正在运行的游戏。")) return;
-                    var next = client.ReadConfig(); next.Games.RemoveAll(g => g.Id == game.Id);
-                    MonitorClient.ExcludeRecommendation(next, game.Path); MonitorData.SaveConfig(root, next);
+                    model.Remove(game);
                 });
                 if (!game.FromQueue) { buttons.Children.Add(edit); buttons.Children.Add(remove); }
                 row.Children.Add(buttons); Grid.SetColumn(buttons, 2);
@@ -142,17 +141,13 @@ public sealed class MonitorSettings : UserControl
                 game.ResetSeconds = client.QueueReset(game) ?? game.ResetSeconds;
                 game.Validate(); if (!File.Exists(game.Path)) throw new FileNotFoundException("游戏 EXE 文件不存在。");
                 if (new FileInfo(game.Path).Length == 0) throw new InvalidDataException("不能监测空 EXE 占位文件，请选择实际游戏进程的文件。");
-                if (MonitorData.ReadConfig(root).Games.Any(g => g.Id != game.Id && string.Equals(g.Path, game.Path, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("这个 EXE 已在清单中。");
+                if (client.ReadConfig().Games.Any(g => g.Id != game.Id && string.Equals(g.Path, game.Path, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("这个 EXE 已在清单中。");
                 accepted = game;
             }
             catch (Exception ex) { accepted = null; error.Text = ex.Message; e.Cancel = true; }
         };
         if (await dialogs.Show(dialog) != ContentDialogResult.Primary || accepted is null) return;
-        var next = MonitorData.ReadConfig(root);
-        if (old is not null && next.Games.RemoveAll(g => g.Id == old.Id) == 0) throw new InvalidDataException("监测清单已改变，请重新打开编辑。");
-        if (old is not null && !string.Equals(old.Path, accepted.Path, StringComparison.OrdinalIgnoreCase)) MonitorClient.ExcludeRecommendation(next, old.Path);
-        MonitorClient.IncludeRecommendation(next, accepted.Path);
-        next.Games.Add(accepted); MonitorData.SaveConfig(root, next);
+        model.Save(old, accepted);
     }
     private async Task Recommend()
     {
@@ -168,7 +163,7 @@ public sealed class MonitorSettings : UserControl
             {
                 var found = await client.FindRecommendations(cancellation.Token);
                 if (cancellation.IsCancellationRequested) return;
-                var config = MonitorData.ReadConfig(root);
+                var config = client.ReadConfig();
                 foreach (var task in found.Where(t => !config.Games.Any(g => string.Equals(g.Path, t.Path, StringComparison.OrdinalIgnoreCase))))
                 {
                     var game = MonitorClient.RecommendedGame(task, client.RecommendedReset(task));
@@ -182,12 +177,6 @@ public sealed class MonitorSettings : UserControl
         var work = Detect();
         dialog.Closing += async (_, args) => { cancellation.Cancel(); var deferral = args.GetDeferral(); try { await work; } finally { deferral.Complete(); } };
         if (await dialogs.Show(dialog) != ContentDialogResult.Primary) return;
-        var next = MonitorData.ReadConfig(root);
-        foreach (var game in list.SelectedItems.Cast<ListViewItem>().Select(i => (MonitorGame)i.Tag))
-        {
-            MonitorClient.IncludeRecommendation(next, game.Path);
-            if (!next.Games.Any(g => string.Equals(g.Path, game.Path, StringComparison.OrdinalIgnoreCase))) next.Games.Add(game);
-        }
-        MonitorData.SaveConfig(root, next);
+        model.Add(list.SelectedItems.Cast<ListViewItem>().Select(i => (MonitorGame)i.Tag));
     }
 }
