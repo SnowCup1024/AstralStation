@@ -25,18 +25,6 @@ public static class AppUpdates
         if (match.Groups[3].Success && !int.TryParse(match.Groups[3].Value, out stage)) return null;
         return new Version(core.Major, core.Minor, stage, 0);
     }
-    public static string? InstalledExe
-    {
-        get
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\AstralStation");
-            string? root = key?.GetValue("InstallDir") as string;
-            if (root is null || !Path.IsPathFullyQualified(root)) return null;
-            string exe = Path.Combine(root, "AstralStation.exe");
-            return File.Exists(exe) && string.Equals(Path.GetFullPath(exe), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) ? exe : null;
-        }
-    }
-    public static bool Installed => InstalledExe is not null;
     private static bool SetupName(string path) => Regex.IsMatch(Path.GetFileName(path), @"^AstralStation-v[0-9]+\.[0-9]+-(?:Release|Beta-[0-9]+)-Setup\.exe$", RegexOptions.CultureInvariant);
     private static void Open(string target) { using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
     public static Border Card(Dialogs dialogs)

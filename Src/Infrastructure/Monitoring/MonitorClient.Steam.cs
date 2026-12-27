@@ -16,8 +16,8 @@ public sealed partial class MonitorClient
         try
         {
             var previous = ReadConfig();
-            if (automatic && (!AppUpdates.Installed || !ShouldEnableSteamLink(previous))) return false;
-            if (enabled && !AppUpdates.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用时长联动。");
+            if (automatic && (!Installation.Installed || !ShouldEnableSteamLink(previous))) return false;
+            if (enabled && !Installation.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用时长联动。");
             var next = JsonSerializer.Deserialize<MonitorConfig>(JsonSerializer.Serialize(previous))!;
             if (enabled)
             {

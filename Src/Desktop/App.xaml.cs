@@ -26,7 +26,7 @@ public partial class App : Application
         bool repairOnly = arguments.Contains("--repair-login-startup");
         string? loginError = null;
         // Update before single-instance routing: an existing window may prevent this launch from creating a new one.
-        try { DesktopHost.RefreshLoginTarget(root); }
+        try { LoginStartup.RefreshLoginTarget(root); }
         catch (Exception ex)
         {
             loginError = ex.Message;

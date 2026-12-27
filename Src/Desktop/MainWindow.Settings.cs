@@ -32,7 +32,7 @@ public sealed partial class MainWindow
             tray.SelectedIndex = session.Store.Settings.Tray ? 1 : 0;
             closeToTray.SelectedIndex = session.Store.Settings.CloseToTray ? 1 : 0;
             closeToTray.IsEnabled = session.Store.Settings.Tray;
-            try { login.SelectedIndex = desktop.LoginEnabled ? 1 : 0; }
+            try { login.SelectedIndex = desktop.Startup.LoginEnabled ? 1 : 0; }
             catch (Exception ex) { loginError = ex.Message; login.SelectedIndex = 0; }
             ready = true;
         }
@@ -63,7 +63,7 @@ public sealed partial class MainWindow
         login.SelectionChanged += async (_, _) =>
         {
             if (!ready) return;
-            try { desktop.SetLogin(login.SelectedIndex == 1); loginError = null; }
+            try { desktop.Startup.SetLogin(login.SelectedIndex == 1); loginError = null; }
             catch (Exception ex) { loginError = ex.Message; await dialogs.Error(ex.Message); }
             finally { Sync(); ShowLoginError(); }
         };

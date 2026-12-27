@@ -82,7 +82,7 @@ public sealed partial class MonitorClient(string root)
     public async Task SetEnabled(bool enabled)
     {
         var config = MonitorData.ReadConfig(root);
-        if (enabled && !AppUpdates.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用持续后台监测。");
+        if (enabled && !Installation.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用持续后台监测。");
         bool previous = config.Enabled;
         using var registry = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         string? previousCommand = registry.GetValue(Identity) as string;
@@ -101,7 +101,7 @@ public sealed partial class MonitorClient(string root)
     }
     public void RegisterLogin()
     {
-        if (!AppUpdates.Installed || !MonitorData.ReadConfig(root).Enabled) return;
+        if (!Installation.Installed || !MonitorData.ReadConfig(root).Enabled) return;
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         key.SetValue(Identity, DesktopHost.Quote(Executable) + " --data-dir " + DesktopHost.Quote(root));
     }
