@@ -34,8 +34,7 @@ public sealed class Scheduler(LaunchStore store, WindowsProcessHost processes)
         TransferRun Copy(Run run) => new(run.Task, Math.Max(0, run.Deadline - (delay && ReferenceEquals(run, active) && paused ? pausedAt : Seconds)), run.Running, run.Recorded, run.LaunchedAt, run.ClearedCycle, run.RecordId, run.RecordDate);
         var value = new Transfer(1, UserPaused, delay, active is null ? null : Copy(active), manual.Values.Select(Copy).ToList(), detached.Select(Copy).ToList(), attempted);
         string file = store.FileAt("handoff.json");
-        File.WriteAllText(file + ".tmp", System.Text.Json.JsonSerializer.Serialize(value));
-        File.Move(file + ".tmp", file, true);
+        Storage.JsonFile.Write(file, value, backup: false);
     }
     public void RestoreHandoff()
     {
@@ -43,7 +42,7 @@ public sealed class Scheduler(LaunchStore store, WindowsProcessHost processes)
         if (!File.Exists(file) || store.Error is not null) return;
         try
         {
-            var value = System.Text.Json.JsonSerializer.Deserialize<Transfer>(File.ReadAllText(file)) ?? throw new InvalidDataException("交接记录为空。");
+            var value = Storage.JsonFile.Read<Transfer>(file);
             if (value.Schema != 1) throw new InvalidDataException("不支持的交接记录版本。");
             Run Copy(TransferRun item)
             {

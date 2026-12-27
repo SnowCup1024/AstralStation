@@ -1,3 +1,4 @@
+using AstralStation.Storage;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -7,7 +8,6 @@ namespace AstralStation.Monitoring;
 
 public static class MonitorData
 {
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     public static string DefaultRoot => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AstralStation", "Launch");
     public static string DirectoryAt(string root) => System.IO.Path.Combine(root, "Monitor");
     public static string ConfigPath(string root) => System.IO.Path.Combine(DirectoryAt(root), "config.json");
@@ -18,23 +18,8 @@ public static class MonitorData
         result.Validate(); return result;
     }
     public static void SaveConfig(string root, MonitorConfig config) { config.Validate(); Atomic(ConfigPath(root), config); }
-    public static T Read<T>(string file)
-    {
-        if (new FileInfo(file).Length > 16 * 1024 * 1024) throw new InvalidDataException("监测数据文件过大。");
-        return JsonSerializer.Deserialize<T>(File.ReadAllText(file, new UTF8Encoding(false, true)), Json) ?? throw new InvalidDataException("监测数据为空。");
-    }
-    public static void Atomic(string file, object value)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
-        string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            { var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json); stream.Write(bytes); stream.Flush(true); }
-            if (File.Exists(file)) File.Replace(temporary, file, file + ".bak"); else File.Move(temporary, file);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    }
+    public static T Read<T>(string file) => JsonFile.Read<T>(file);
+    public static void Atomic(string file, object value) => JsonFile.Write(file, value);
     public static string RecordPath(string root, MonitorRecord record)
     {
         if (!Guid.TryParseExact(record.Id, "N", out _)) throw new InvalidDataException("监测记录 ID 无效。");

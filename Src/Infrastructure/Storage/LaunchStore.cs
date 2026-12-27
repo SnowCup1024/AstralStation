@@ -1,3 +1,4 @@
+using AstralStation.Storage;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -7,7 +8,7 @@ namespace AstralStation.Launch;
 
 public sealed class LaunchStore
 {
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static JsonSerializerOptions Json => JsonFile.Options;
     public string Root { get; }
     public List<LaunchTask> Tasks { get; private set; } = [];
     public LaunchSettings Settings { get; private set; } = new();
@@ -36,11 +37,7 @@ public sealed class LaunchStore
     public string FileAt(string name) => System.IO.Path.Combine(Root, name);
     public void Fail(string error) => Error = error;
     private void Writable() { if (Error is not null) throw new InvalidOperationException(Error); }
-    private static T Read<T>(string file)
-    {
-        if (new FileInfo(file).Length > 16 * 1024 * 1024) throw new InvalidDataException("数据文件过大。");
-        return JsonSerializer.Deserialize<T>(File.ReadAllText(file, new UTF8Encoding(false, true)), Json) ?? throw new InvalidDataException("空数据文件。");
-    }
+    private static T Read<T>(string file) => JsonFile.Read<T>(file);
     public static List<LaunchTask> ReadTasks(string file)
     {
         var root = Read<JsonObject>(file);
@@ -57,25 +54,17 @@ public sealed class LaunchStore
         if (result.Select(t => t.Id).Distinct().Count() != result.Count) throw new InvalidDataException("任务 ID 重复。");
         return result;
     }
-    private static void Atomic(string file, object value)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
-        string temporary = file + ".tmp";
-        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json) + "\n");
-        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None)) { stream.Write(bytes); stream.Flush(true); }
-        if (File.Exists(file)) File.Replace(temporary, file, file + ".bak"); else File.Move(temporary, file);
-    }
     public void SaveTasks(IEnumerable<LaunchTask> tasks)
     {
         Writable(); var next = tasks.Select(t => t.Clone()).ToList();
         foreach (var task in next) task.Validate();
         if (next.Select(t => t.Id).Distinct().Count() != next.Count) throw new InvalidDataException("任务 ID 重复。");
-        Atomic(FileAt("config.json"), new { SchemaVersion = 1, Tasks = next }); Tasks = next;
+        JsonFile.Write(FileAt("config.json"), new { SchemaVersion = 1, Tasks = next }); Tasks = next;
     }
-    public void SaveSettings(LaunchSettings next) { Writable(); Atomic(FileAt("settings.json"), next); Settings = next; }
+    public void SaveSettings(LaunchSettings next) { Writable(); JsonFile.Write(FileAt("settings.json"), next); Settings = next; }
     public bool Done(LaunchTask task, DateTime now) => state.GetValueOrDefault(task.Id) == task.Cycle(now);
-    public void Mark(LaunchTask task, DateTime now) { Writable(); var next = new Dictionary<string, string>(state) { [task.Id] = task.Cycle(now) }; Atomic(FileAt("state.json"), next); state = next; }
-    public void Clear(string? id = null) { Writable(); var next = new Dictionary<string, string>(state); if (id is null) next.Clear(); else next.Remove(id); Atomic(FileAt("state.json"), next); state = next; }
+    public void Mark(LaunchTask task, DateTime now) { Writable(); var next = new Dictionary<string, string>(state) { [task.Id] = task.Cycle(now) }; JsonFile.Write(FileAt("state.json"), next); state = next; }
+    public void Clear(string? id = null) { Writable(); var next = new Dictionary<string, string>(state); if (id is null) next.Clear(); else next.Remove(id); JsonFile.Write(FileAt("state.json"), next); state = next; }
     public void Log(string text)
     {
         Writable(); var now = DateTime.Now; text = text.Replace('\r', ' ').Replace('\n', ' ');
@@ -134,11 +123,11 @@ public sealed class LaunchStore
     {
         Writable(); string date = task.Cycle(launchedAt); var records = Records(date); string id = Guid.NewGuid().ToString();
         records.Add(new() { Id = id, Name = task.Name, Path = task.Path, Time = launchedAt.ToString("yyyy-MM-dd HH:mm:ss"), ResetSeconds = task.ResetSeconds });
-        Atomic(FileAt($"History/{date}.json"), new { Entries = records }); Revision++; return id;
+        JsonFile.Write(FileAt($"History/{date}.json"), new { Entries = records }); Revision++; return id;
     }
     public void Finish(string date, string id, DateTime ended)
     {
         Writable(); var records = Records(date); var record = records.FirstOrDefault(r => r.Id == id) ?? throw new InvalidDataException("找不到待补写退出时间的记录。");
-        record.EndTime = ended.ToString("yyyy-MM-dd HH:mm:ss"); Atomic(FileAt($"History/{date}.json"), new { Entries = records }); Revision++;
+        record.EndTime = ended.ToString("yyyy-MM-dd HH:mm:ss"); JsonFile.Write(FileAt($"History/{date}.json"), new { Entries = records }); Revision++;
     }
 }
