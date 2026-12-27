@@ -41,15 +41,9 @@ public static class SteamBridge
     public const string GateName = @"Local\AstralStation.SteamLaunch.4732690";
     public static string DefaultConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AstralStation", "SteamLaunch", AppId, "config.json");
     // WinUI single-file extraction can place managed assemblies outside the installation.
-    public static string ExecutablePath
-    {
-        get
-        {
-            string process = Environment.ProcessPath ?? throw new InvalidOperationException("无法确定程序位置。");
-            return Path.GetFileName(process).Equals("AstralStation.Monitor.exe", StringComparison.OrdinalIgnoreCase)
-                ? process : Path.Combine(Path.GetDirectoryName(process)!, "Monitor", "AstralStation.Monitor.exe");
-        }
-    }
+    public static string ExecutablePath => Path.Combine(
+        Path.GetDirectoryName(Environment.ProcessPath ?? throw new InvalidOperationException("无法确定程序位置。"))!,
+        "AstralStation.Monitor.exe");
     public static string PipeName(string config) => MonitorData.Identity(Path.GetFullPath(config)) + ".SteamBridge";
     public static string Options(string executable, string config) => Quote(executable) + " --steam-bridge --config " + Quote(config) + " %command%";
     private static string AttachPath(string config) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(config))!, "attach-request.json");

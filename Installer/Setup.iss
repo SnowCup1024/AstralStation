@@ -28,7 +28,9 @@ DisableDirPage=no
 DisableWelcomePage=no
 DisableReadyPage=no
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=commandline
+UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -174,7 +176,7 @@ var
 begin
   Result := '';
   { The standard AppId registration also covers a missing executable needing repair. }
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered) then
+  if RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered) then
     if DirExists(Registered) then begin Result := Registered; Exit; end;
   if RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallDir', Result) then
     if not FileExists(AddBackslash(Result) + 'AstralStation.exe') and
@@ -196,9 +198,9 @@ begin
   InstallMode := '全新安装';
   PreviousVersion := '';
   if Directory = '' then Exit;
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered)
+  if RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered)
      and SameDirectory(Directory, Registered) then
-    RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'DisplayVersion', PreviousVersion);
+    RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'DisplayVersion', PreviousVersion);
   if RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallDir', Registered)
      and SameDirectory(Directory, Registered) then
     RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', Numeric);
@@ -247,14 +249,24 @@ begin
     WizardForm.NextButton.Enabled := Trim(WizardForm.DirEdit.Text) <> '';
 end;
 
+function GetDriveType(Root: String): Integer;
+  external 'GetDriveTypeW@kernel32.dll stdcall';
+
+function NewInstallDirectory: String;
+begin
+  if (GetDriveType('D:\') = 3) and DirExists('D:\') then
+    Result := 'D:\AstralStation'
+  else Result := ExpandConstant('{commonpf64}\AstralStation');
+end;
+
 procedure InitializeWizard;
 begin
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
   ChangedFiles := TStringList.Create; ChangedFiles.Sorted := True;
   PreviousDirectory := InitialDirectory('');
   DetectInstallMode(PreviousDirectory);
-  { Never use /DIR or a framework fallback as a first-install selection. }
-  WizardForm.DirEdit.Text := PreviousDirectory;
+  if PreviousDirectory = '' then WizardForm.DirEdit.Text := NewInstallDirectory
+  else WizardForm.DirEdit.Text := PreviousDirectory;
   WizardForm.DirEdit.OnChange := @DirectoryChanged;
   if PreviousDirectory <> '' then begin
     WizardForm.DirEdit.ReadOnly := True;

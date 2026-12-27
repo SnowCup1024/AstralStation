@@ -36,14 +36,14 @@ try {
     Clear-Generated $release
     dotnet publish Src/App/AstralStation.csproj -c Release -r win-x64 --self-contained true -o $stage
     if ($LASTEXITCODE -ne 0) { throw '应用发布失败。' }
-    dotnet publish Src/Monitor/AstralStation.Monitor.csproj -c Release -r win-x64 --self-contained true -o (Join-Path $stage 'Monitor')
+    dotnet publish Src/Monitor/AstralStation.Monitor.csproj -c Release -r win-x64 --self-contained true -o $stage
     if ($LASTEXITCODE -ne 0) { throw '后台发布失败。' }
     # Give Inno Setup the identity of each packaged file, so its native Check callback
     # can skip identical installed files before decompressing or replacing them.
     $fileList = Join-Path $buildRoot 'Stage/Files.iss'
     $entries = [Collections.Generic.List[string]]::new()
     $entries.Add('[Files]')
-    foreach ($relative in 'AstralStation.exe', 'Monitor\AstralStation.Monitor.exe') {
+    foreach ($relative in 'AstralStation.exe', 'AstralStation.Monitor.exe') {
         $file = Get-Item -LiteralPath (Join-Path $stage $relative)
         if ($file.VersionInfo.ProductVersion -ne $version.ToString()) {
             throw "程序版本与 Version.props 不一致：$relative"

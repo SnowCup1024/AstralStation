@@ -49,8 +49,8 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 
 Windows x64 上使用 global.json 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。编译器放入 PATH 或 .build/Tools/Inno，也可传入 -InnoCompiler 指定路径。在仓库根目录执行 [Scripts/Build.ps1](Scripts/Build.ps1)，输出到 .build/<标签>/AstralStation-<标签>-Setup.exe。
 
-主程序与 Monitor 子目录的后台各自打为单文件。主程序启动时由 .NET 解压 WinUI 资源，定位安装目录使用实际进程路径。保留 Monitor 子路径以兼容已有 Steam 启动选项。Inno Setup 另行生成卸载程序及数据文件。
+主程序与同目录的独立后台各自打为单文件。主程序启动时由 .NET 解压 WinUI 资源，定位安装目录使用实际进程路径。Steam 启动选项需重新复制。Inno Setup 另行生成卸载程序及数据文件。
 
-首次安装手动选择目录。升级和修复沿用原目录，注册表分别记录显示版本与四段数值。修复时检查文件内容，只补齐缺失或变化的程序。卸载默认保留数据，静默卸载不删除数据。
+首次安装默认 D:\AstralStation，D 盘不可用时选择系统 Program Files 下的 AstralStation，支持手动更改。升级和修复沿用原目录，注册表分别记录显示版本与四段数值。修复时检查文件内容，只补齐缺失或变化的程序。卸载默认保留数据，静默卸载不删除数据。
 
 交付后清理旧构建、缓存与临时产物，保留当前安装包和编译工具。递归删除前核实绝对路径位于本仓库 `.build` 或明确的临时目录，排除链接越界。
