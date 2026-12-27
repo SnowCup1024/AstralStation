@@ -12,17 +12,12 @@ using AstralStation.Services;
 
 namespace AstralStation;
 
-internal sealed class SteamLaunchPage : Grid
+public sealed partial class SteamLaunchPage : UserControl
 {
     private SteamLaunch service = null!;
     private readonly Task initialization;
     private readonly Dialogs dialogs;
     private readonly MonitorClient monitor;
-    private readonly StackPanel page = new() { Spacing = 20, Margin = new Thickness(24) };
-    private readonly StackPanel form = new() { Spacing = 12 };
-    private readonly ContentControl formHost = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly InfoBar notice = new() { IsClosable = true, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(24) };
-    private readonly TextBlock title = new() { Text = "Steam 启动国服", Style = (Style)Application.Current.Resources["PageTitleStyle"] };
     private readonly ComboBox accounts = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 120 };
     private readonly ComboBox libraries = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 120 };
     private Grid? libraryRow;
@@ -36,17 +31,16 @@ internal sealed class SteamLaunchPage : Grid
     private readonly Button applyAcf = new() { Content = "应用", IsEnabled = false };
     private readonly Border tile = new() { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), Padding = new Thickness(20) };
     private readonly GameIcon icon = new() { Width = 52, Height = 52 };
-    private readonly Button back = new() { Content = "返回", Visibility = Visibility.Collapsed };
-    private readonly Button linkSettings = new() { Content = "时长联动" };
-    private readonly GridView games = new() { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool busy, initialized;
     private readonly List<(Button Button, string Action)> guarded = [];
     private static TextBox ReadOnly() => new() { IsReadOnly = true, MinWidth = 80 };
     private static PathLabel PathDisplay() => new() { MinWidth = 0, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
     private bool autoLinkAttempted;
-    public SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, string? testData = null, string? testSteam = null)
+    private SteamLaunchViewModel model = null!;
+    internal SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, string? testData = null, string? testSteam = null)
     {
+        InitializeComponent();
         this.dialogs = dialogs; this.monitor = monitor;
         statusTimer.Tick += (_, _) => { if (initialized && !busy && !refreshing) Refresh(); };
         Loaded += (_, _) => { Refresh(); statusTimer.Start(); };
@@ -58,23 +52,16 @@ internal sealed class SteamLaunchPage : Grid
         try { await InitializePage(testData, testSteam); }
         catch (Exception ex)
         {
-            initialized = false; Children.Clear();
-            Children.Add(new TextBlock { Text = "Steam 启动国服 · 无法加载页面", Margin = new Thickness(24), FontSize = 23 });
-            Children.Add(notice); ShowNotice(ErrorMessage(ex), true);
+            initialized = false;
+            title.Text = "Steam 启动国服 · 无法加载页面";
+            ShowNotice(ErrorMessage(ex), true);
         }
     }
     private async Task InitializePage(string? testData, string? testSteam)
     {
         service = await Task.Run(() => new SteamLaunch(testData, testSteam));
-        Children.Add(new ScrollViewer { Content = page, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-        var heading = new Grid { ColumnSpacing = 16 };
-        heading.ColumnDefinitions.Add(new ColumnDefinition()); heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var headingActions = Buttons(linkSettings, back);
-        heading.Children.Add(title); Grid.SetColumn(headingActions, 1); heading.Children.Add(headingActions);
+        model = new(service);
         linkSettings.Click += async (_, _) => await Run(ShowSteamLink);
-        page.Children.Add(heading);
-        // Overlay the viewport: opening or closing a notice must never move form controls.
-        Children.Add(notice);
         var tileContent = new StackPanel { Spacing = 12, Width = 150, HorizontalAlignment = HorizontalAlignment.Center };
         tileContent.Children.Add(icon); tileContent.Children.Add(new TextBlock { Text = SteamLaunch.GameName, TextAlignment = TextAlignment.Center });
         games.Resources["GridViewItemCornerRadius"] = tile.CornerRadius;
@@ -85,8 +72,7 @@ internal sealed class SteamLaunchPage : Grid
         tileStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Stretch));
         tileStyle.Setters.Add(new Setter(Control.FocusVisualMarginProperty, new Thickness(0)));
         games.ItemContainerStyle = tileStyle;
-        tile.Child = tileContent; games.Items.Add(tile); page.Children.Add(games);
-        form.Visibility = Visibility.Collapsed; formHost.Content = form; page.Children.Add(formHost);
+        tile.Child = tileContent; games.Items.Add(tile);
         games.ItemClick += async (_, _) =>
         {
             games.Visibility = Visibility.Collapsed; form.Visibility = back.Visibility = Visibility.Visible; title.Text = SteamLaunch.GameName;
@@ -103,7 +89,7 @@ internal sealed class SteamLaunchPage : Grid
             if (selected is not null) await SelectSteam(selected);
         }), Button("自动识别", async () =>
         {
-            var found = await Task.Run(SteamLaunch.DetectSteam);
+            var found = await Task.Run(SteamDiscovery.DetectSteam);
             if (found.Count == 0) throw new InvalidOperationException("未找到 Steam，请浏览选择包含 steam.exe 的安装目录。");
             string? selected = found[0];
             if (found.Count > 1)
@@ -164,7 +150,7 @@ internal sealed class SteamLaunchPage : Grid
         {
             var snapshot = service.Snapshot(); snapshot.SetSteamRoot(path); return snapshot;
         });
-        service = next; versionChecks.Clear(); ReloadSteamLocations(); Pull();
+        service = next; model = new(service); versionChecks.Clear(); ReloadSteamLocations(); Pull();
         ShowNotice("已识别 Steam 路径，并刷新账号与安装位置。", false);
     }
     public void ShowGames()
@@ -184,7 +170,7 @@ internal sealed class SteamLaunchPage : Grid
             string hint = launcher.Text;
             try
             {
-                var found = await Task.Run(() => SteamLaunch.Detect(item.Launcher, hint));
+                var found = await Task.Run(() => SteamDiscovery.Detect(item.Launcher, hint));
                 // Preserve selections made while the background scan was running.
                 if (found.Count == 1 && string.IsNullOrWhiteSpace(item.Field.Text)) item.Field.Text = found[0];
             }
@@ -217,27 +203,11 @@ internal sealed class SteamLaunchPage : Grid
             do
             {
                 revision = refreshRevision;
-                var snapshot = service.Snapshot();
                 var actions = guarded.Select(g => g.Action).ToArray();
                 var prerequisites = steps.Select(s => s.Action).ToArray();
                 try
                 {
-                    var view = await Task.Run(() =>
-                    {
-                        var checks = actions.Concat(prerequisites).Distinct().ToDictionary(action => action, snapshot.BlockReason);
-                        var reasons = actions.Select(action => checks[action]).ToArray();
-                        var stepReasons = prerequisites.Select(action => checks[action]).ToArray();
-                        string target = "", manifest = "", manifestState = "请先完成账号与路径配置。";
-                        if (Path.IsPathFullyQualified(snapshot.Config.Library))
-                        {
-                            manifest = snapshot.AcfPath;
-                            try { target = snapshot.ExePath; manifestState = snapshot.AcfStatus(snapshot.Latest is not null); }
-                            catch (Exception ex) { manifestState = ErrorMessage(ex); }
-                        }
-                        var placeholder = target.Length == 0 ? (Text: "当前不存在", BlockReason: (string?)null, NonEmpty: false) : snapshot.PlaceholderStatus();
-                        return (Reasons: reasons, StepReasons: stepReasons, Exe: target, Acf: manifest, Placeholder: placeholder,
-                            AcfState: manifestState, Exists: File.Exists(manifest), Status: snapshot.ConfigurationStatus());
-                    });
+                    var view = await model.ReadStatus(actions, prerequisites);
                     if (revision != refreshRevision) continue;
                     for (int i = 0; i < guarded.Count; i++)
                     {
@@ -255,9 +225,9 @@ internal sealed class SteamLaunchPage : Grid
                     exeState.Text = view.Placeholder.Text;
                     exeState.Foreground = new SolidColorBrush(view.Placeholder.NonEmpty ? Microsoft.UI.Colors.Firebrick : ActualTheme == ElementTheme.Dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black);
                     acfState.Text = view.AcfState; applyAcf.Content = view.Exists ? "更新" : "应用";
-                    tile.BorderBrush = new SolidColorBrush(view.Status.Ready ? Microsoft.UI.Colors.SeaGreen : Microsoft.UI.Colors.LightGray);
-                    ToolTipService.SetToolTip(tile, view.Status.Message);
-                    if (!view.Status.Ready) autoLinkAttempted = false;
+                    tile.BorderBrush = new SolidColorBrush(view.Configuration.Ready ? Microsoft.UI.Colors.SeaGreen : Microsoft.UI.Colors.LightGray);
+                    ToolTipService.SetToolTip(tile, view.Configuration.Message);
+                    if (!view.Configuration.Ready) autoLinkAttempted = false;
                     else if (!autoLinkAttempted && !busy && !dialogs.Busy)
                     {
                         autoLinkAttempted = true;
@@ -408,7 +378,7 @@ internal sealed class SteamLaunchPage : Grid
         return FieldActions(field, Button("浏览", async () => { string? selected = directory ? await dialogs.PickFolder() : await dialogs.Pick(".exe"); if (selected is not null) field.Text = await Task.Run(() => SteamLaunch.CanonicalPath(selected)); Pull(); }), Button("自动识别", async () =>
         {
             string hint = directory ? launcher.Text : field.Text;
-            var found = await Task.Run(() => SteamLaunch.Detect(!directory, hint));
+            var found = await Task.Run(() => SteamDiscovery.Detect(!directory, hint));
             if (found.Count == 0) throw new InvalidOperationException(directory
                 ? "未找到国服 Endfield.exe。已检查官方启动器旁的游戏目录、注册表和常用安装位置；请确认游戏已安装，或点击浏览选择包含 Endfield.exe 的目录。"
                 : "未找到官方 Launcher.exe。已检查注册表和常用鹰角安装位置；请确认官方启动器已安装，或点击浏览选择 Launcher.exe。");
@@ -473,7 +443,7 @@ internal sealed class SteamLaunchPage : Grid
             Header(0, "变更前 · 绿色", before); Header(1, "变更后 · 红色", after); file.Children.Add(header);
             var lines = new Grid(); lines.ColumnDefinitions.Add(new()); lines.ColumnDefinitions.Add(new());
             int row = 0;
-            foreach (var line in SteamLaunch.CompareLines(before, after))
+            foreach (var line in SteamChangePreview.CompareLines(before, after))
             {
                 lines.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 void Cell(int column, string? text, bool changed)
@@ -492,19 +462,18 @@ internal sealed class SteamLaunchPage : Grid
     }
     private async Task<bool> Change(string action)
     {
-        Pull(); service.Require(action);
-        if (action == "exe" && service.Latest is null) await service.Fetch(false);
-        var plan = service.Prepare(action);
+        Pull();
+        var plan = await model.Prepare(action);
         if (action == "exe")
         {
-            await Task.Run(() => service.Apply(plan));
+            await model.Apply(plan);
             ShowNotice("已生成空 EXE 文件：" + service.ExePath, false); return true;
         }
         if (string.IsNullOrEmpty(plan.Description)) { ShowNotice("配置已经一致，无需修改。", false); return true; }
         var text = Preview(plan);
         var dialog = new ContentDialog { Title = "应用配置 · 变更预览", Content = new ScrollViewer { Content = text }, PrimaryButtonText = "确认应用", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close };
         if (await dialogs.Show(dialog, expand: true) != ContentDialogResult.Primary) return false;
-        await Task.Run(() => service.Apply(plan));
+        await model.Apply(plan);
         ShowNotice("文件配置已应用。请复制启动选项并在 Steam 中手动填写。", false);
         return true;
     }

@@ -38,23 +38,6 @@ internal sealed partial class SteamLaunch
     }
     public sealed class Receipt { public List<Owned> Files { get; set; } = []; }
     public sealed record Change(string Path, byte[]? Before, byte[]? After, string Description);
-    internal sealed record ComparedLine(string? Before, string? After, bool Changed);
-    internal static IEnumerable<ComparedLine> CompareLines(string before, string after)
-    {
-        string[] Split(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        var left = Split(before); var right = Split(after); int i = 0, j = 0;
-        while (i < left.Length || j < right.Length)
-        {
-            if (i < left.Length && j < right.Length && left[i] == right[j]) { yield return new(left[i++], right[j++], false); continue; }
-            int skipLeft = i < left.Length && j < right.Length ? Array.IndexOf(left, right[j], i, Math.Min(64, left.Length - i)) : -1;
-            int skipRight = i < left.Length && j < right.Length ? Array.IndexOf(right, left[i], j, Math.Min(64, right.Length - j)) : -1;
-            if (skipLeft >= 0 && (skipRight < 0 || skipLeft - i <= skipRight - j))
-                while (i < skipLeft) yield return new(left[i++], null, true);
-            else if (skipRight >= 0)
-                while (j < skipRight) yield return new(null, right[j++], true);
-            else yield return new(i < left.Length ? left[i++] : null, j < right.Length ? right[j++] : null, true);
-        }
-    }
     public sealed record Plan(List<Change> Changes, string Description);
     public string Root { get; }
     public string SteamRoot { get; private set; } = "";
@@ -80,7 +63,7 @@ internal sealed partial class SteamLaunch
         Config.BridgeExecutable = SteamBridge.ExecutablePath;
         Config.Launcher = CanonicalPath(Config.Launcher); Config.GameDirectory = CanonicalPath(Config.GameDirectory);
         Config.Library = CanonicalPath(Config.Library);
-        SetSteamRoot(steamRoot ?? (string.IsNullOrWhiteSpace(Config.SteamPath) ? DetectSteam().FirstOrDefault() ?? "" : Config.SteamPath));
+        SetSteamRoot(steamRoot ?? (string.IsNullOrWhiteSpace(Config.SteamPath) ? SteamDiscovery.DetectSteam().FirstOrDefault() ?? "" : Config.SteamPath));
     }
     public void SetSteamRoot(string path)
     {
@@ -198,36 +181,16 @@ internal sealed partial class SteamLaunch
         if (!verified || Latest is null) return "当前已存在文件";
         return state.Get("buildid") == Latest.Build ? "当前已存在文件，已为最新游戏版本。" : "当前已存在文件，已非最新游戏版本，请及时更新。";
     }
-    public static Metadata ParseMetadata(string json)
-    {
-        using var doc = JsonDocument.Parse(json);
-        var game = doc.RootElement.GetProperty("data").GetProperty(AppId);
-        string Text(JsonElement node, string key) => node.GetProperty(key).ToString();
-        static bool Windows(JsonElement node) => !node.TryGetProperty("config", out var c) || !c.TryGetProperty("oslist", out var os) || os.GetString()!.Split(',').Contains("windows");
-        var config = game.GetProperty("config");
-        var launch = config.GetProperty("launch").EnumerateObject().First(p => Windows(p.Value) && p.Value.TryGetProperty("executable", out _)).Value;
-        var depots = game.GetProperty("depots");
-        string build = Text(depots.GetProperty("branches").GetProperty("public"), "buildid");
-        var manifests = new List<Depot>();
-        foreach (var depot in depots.EnumerateObject().Where(p => ulong.TryParse(p.Name, out _) && Windows(p.Value)))
-            if (depot.Value.TryGetProperty("manifests", out var m) && m.TryGetProperty("public", out var pub))
-                manifests.Add(new(depot.Name, pub.ValueKind == JsonValueKind.Object ? Text(pub, "gid") : pub.ToString()));
-        var result = new Metadata(Text(game.GetProperty("common"), "name"), Text(config, "installdir"), Text(launch, "executable"), build, manifests);
-        _ = Under(Path.GetTempPath(), result.InstallDir, result.Executable);
-        if (result.InstallDir.Contains('\\') || result.InstallDir.Contains('/') || !result.Executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !ulong.TryParse(build, out ulong b) || b == 0 || manifests.Count == 0 || manifests.Any(d => !ulong.TryParse(d.Manifest, out ulong id) || id == 0)) throw new InvalidOperationException("Steam 返回的构建数据不完整，未生成 ACF。");
-        return result;
-    }
     public async Task Fetch(bool generate = true)
     {
         if (generate) Require("generate");
         Latest = null; Draft = null;
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
-        string json = await client.GetStringAsync($"https://api.steamcmd.net/v1/info/{AppId}");
+        string json = await SteamMetadataClient.DownloadAsync();
         AcceptMetadata(json, generate);
     }
     internal void AcceptMetadata(string json, bool generate)
     {
-        Latest = ParseMetadata(json);
+        Latest = SteamMetadataClient.ParseMetadata(json);
         if (generate) { Draft = GenerateAcf(Latest); draftLibrary = Config.Library; }
     }
     internal string GenerateAcf(Metadata metadata)
@@ -308,7 +271,7 @@ internal sealed partial class SteamLaunch
         return receipt;
     }
     private static byte[] Utf8(string text) => new UTF8Encoding(false).GetBytes(text);
-    private static byte[]? ReadBytes(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
+    internal static byte[]? ReadBytes(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
     internal static bool Equal(byte[]? a, byte[]? b) => a is null ? b is null : b is not null && a.AsSpan().SequenceEqual(b);
     private static void SteamClosed()
     {
@@ -355,49 +318,7 @@ internal sealed partial class SteamLaunch
         changes.Add(new(ReceiptPath, ReadBytes(ReceiptPath), Utf8(JsonSerializer.Serialize(receipt, Json)), "保存原始配置备份"));
         return new(changes, string.Join("\n\n", details));
     }
-    public void Apply(Plan plan)
-    {
-        if (plan.Changes.Any(c => c.Path.Equals(ConfigPath, StringComparison.OrdinalIgnoreCase))) SteamBridge.RequireIdle();
-        if (plan.Changes.Any(c => c.Path.EndsWith(".vdf", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("禁止写入 Steam 账号配置；启动选项只能复制后手动填写。");
-        if (plan.Changes.Any(c => c.Path.EndsWith(".acf", StringComparison.OrdinalIgnoreCase))) checkSteamClosed();
-        using var mutex = new Mutex(false, @"Local\AstralStation.SteamLaunch.Configure");
-        bool acquired; try { acquired = mutex.WaitOne(0); } catch (AbandonedMutexException) { acquired = true; }
-        if (!acquired) throw new InvalidOperationException("另一个配置操作正在进行。");
-        var written = new List<Change>();
-        try
-        {
-            foreach (var c in plan.Changes) { NoLinks(c.Path); if (!Equal(ReadBytes(c.Path), c.Before)) throw new InvalidOperationException("确认期间文件发生变化，请重新检查：" + c.Path); }
-            foreach (var c in plan.Changes)
-            {
-                if (!Equal(ReadBytes(c.Path), c.Before)) throw new InvalidOperationException("写入前文件发生变化：" + c.Path);
-                if (c.Before is null && c.After is { Length: 0 } && c.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(c.Path)!);
-                    using var placeholder = new FileStream(c.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                }
-                else Atomic(c.Path, c.After);
-                written.Add(c);
-            }
-        }
-        catch (Exception error)
-        {
-            var failures = new List<string>();
-            foreach (var c in written.AsEnumerable().Reverse())
-                try { if (!Equal(ReadBytes(c.Path), c.After)) throw new IOException("文件再次变化"); Atomic(c.Path, c.Before); } catch { failures.Add(c.Path); }
-            throw new InvalidOperationException(error.Message + (failures.Count == 0 ? "\n未完成的变更已撤回。" : "\n以下文件需保留备份并手动恢复：\n" + string.Join("\n", failures)), error);
-        }
-        finally { mutex.ReleaseMutex(); }
-    }
-    private static void Atomic(string path, byte[]? bytes)
-    {
-        NoLinks(path);
-        if (bytes is null) { if (File.Exists(path)) File.Delete(path); return; }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllBytes(temp, bytes); File.Move(temp, path, true); }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-    }
+    public void Apply(Plan plan) => SteamFileTransaction.Apply(plan, ConfigPath, checkSteamClosed);
     public bool Configured() => ConfigurationStatus().Ready;
     internal (bool Ready, string Message) ConfigurationStatus()
     {
@@ -421,69 +342,4 @@ internal sealed partial class SteamLaunch
         }
         catch (Exception ex) { return (false, ex.GetBaseException().Message); }
     }
-    public static List<string> DetectSteam()
-    {
-        var candidates = new List<string>();
-        void Add(string? path)
-        {
-            if (!string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) && File.Exists(Path.Combine(path, "steam.exe")))
-            {
-                string full = CanonicalPath(path);
-                if (!candidates.Contains(full, StringComparer.OrdinalIgnoreCase)) candidates.Add(full);
-            }
-        }
-        Add(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string);
-        foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
-        {
-            using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-            using var key = hive.OpenSubKey(@"SOFTWARE\Valve\Steam");
-            Add(key?.GetValue("InstallPath") as string);
-        }
-        Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam"));
-        foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-            foreach (string folder in new[] { "Steam", @"Games\Steam", @"Program Files (x86)\Steam", @"Program Files\Steam" }) Add(Path.Combine(drive.RootDirectory.FullName, folder));
-        return candidates;
-    }
-    public static List<string> Detect(bool launcher, string hint)
-    {
-        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var errors = new List<string>();
-        void Add(string? path) { if (!string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) && Directory.Exists(path)) roots.Add(path); }
-        if (File.Exists(hint)) Add(Path.GetDirectoryName(hint)); else Add(hint);
-        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-        foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
-        {
-            try
-            {
-            using var key = RegistryKey.OpenBaseKey(hive, view);
-            using var uninstall = key.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
-            foreach (string child in uninstall?.GetSubKeyNames() ?? [])
-            {
-                try
-                {
-                using var entry = uninstall!.OpenSubKey(child);
-                string name = entry?.GetValue("DisplayName") as string ?? "";
-                if (!new[] { "Hypergryph", "鹰角", "终末地", "Endfield" }.Any(s => name.Contains(s, StringComparison.OrdinalIgnoreCase)) || child.StartsWith("Steam App ")) continue;
-                Add(entry?.GetValue("InstallLocation") as string);
-                if (entry?.GetValue("DisplayIcon") is string icon) Add(Path.GetDirectoryName(icon.Trim('"').Split(",")[0].Trim('"')));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) { errors.Add($"注册表 {child}：{ex.Message}"); }
-            }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { errors.Add($"注册表 {hive}/{view}：{ex.Message}"); }
-        }
-        foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-        foreach (string folder in new[] { "Hypergryph", "Hypergryph Launcher", @"Hypergryph\Hypergryph Launcher", @"Games\Hypergryph Launcher", @"Program Files\Hypergryph Launcher", @"Program Files (x86)\Hypergryph Launcher" }) Add(Path.Combine(drive.RootDirectory.FullName, folder));
-        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string root in roots)
-        foreach (string suffix in launcher ? new[] { "", "Hypergryph Launcher" } : new[] { "", @"games\Endfield Game", @"games\Arknights Endfield", @"games\EndField", "Endfield Game" })
-        {
-            string candidate = Path.Combine(root, suffix, launcher ? "Launcher.exe" : "Endfield.exe");
-            if (!candidate.Split('\\', '/').Contains("steamapps", StringComparer.OrdinalIgnoreCase) && File.Exists(candidate) && new FileInfo(candidate).Length > 0) found.Add(CanonicalPath(launcher ? candidate : Path.GetDirectoryName(candidate)!));
-        }
-        if (found.Count == 0 && errors.Count > 0) throw new InvalidOperationException("未识别到安装路径，部分位置读取失败：\n" + string.Join("\n", errors.Distinct().Take(5)));
-        return found.Order().ToList();
-    }
-
-    // A lossless VDF edit: only the chosen value/range is replaced; comments and other apps survive.
 }
