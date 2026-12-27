@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace AstralStation.Launch;
 
-public sealed class WindowsProcessHost
+public sealed class WindowsProcessHost : ILaunchProcesses
 {
     public sealed record ProcessEntry(int Id, int ParentId, string Name, long Created, string Path);
     public sealed record DiscoveryResult(List<string> Names, string Notice, string? ExactMatch = null);

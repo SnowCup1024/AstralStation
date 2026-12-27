@@ -1,10 +1,27 @@
-using Microsoft.UI.Dispatching;
 using System.Diagnostics;
 
 namespace AstralStation.Launch;
 
-// All access is serialized by LaunchSession on the UI dispatcher. Running tasks keep immutable snapshots.
-public sealed class Scheduler(LaunchStore store, WindowsProcessHost processes)
+public interface ILaunchState
+{
+    IReadOnlyList<LaunchTask> Tasks { get; }
+    string? Error { get; }
+    bool Done(LaunchTask task, DateTime now);
+    void Mark(LaunchTask task, DateTime now);
+    void Clear(string? id = null);
+    void Log(string text);
+    string RecordLaunch(LaunchTask task, DateTime launchedAt);
+    void Finish(string date, string id, DateTime ended);
+}
+
+public interface ILaunchProcesses
+{
+    HashSet<string> Names();
+    void Launch(LaunchTask task);
+}
+
+// The caller serializes commands and ticks. Each run owns a snapshot of its task.
+public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
 {
     private sealed class Run(LaunchTask task, double deadline)
     {
@@ -29,35 +46,27 @@ public sealed class Scheduler(LaunchStore store, WindowsProcessHost processes)
     private long serial;
     public sealed record TransferRun(LaunchTask Task, double Remaining, bool Running, bool Recorded, DateTime? LaunchedAt, string ClearedCycle, string RecordId, string RecordDate);
     public sealed record Transfer(int Schema, bool Paused, bool Delay, TransferRun? Active, List<TransferRun> Manual, List<TransferRun> Detached, Dictionary<string, string> Attempted);
-    public void SaveHandoff()
+    public Transfer Capture()
     {
-        TransferRun Copy(Run run) => new(run.Task, Math.Max(0, run.Deadline - (delay && ReferenceEquals(run, active) && paused ? pausedAt : Seconds)), run.Running, run.Recorded, run.LaunchedAt, run.ClearedCycle, run.RecordId, run.RecordDate);
-        var value = new Transfer(1, UserPaused, delay, active is null ? null : Copy(active), manual.Values.Select(Copy).ToList(), detached.Select(Copy).ToList(), attempted);
-        string file = store.Paths.Handoff;
-        Storage.JsonFile.Write(file, value, backup: false);
+        TransferRun Copy(Run run) => new(run.Task.Clone(), Math.Max(0, run.Deadline - (delay && ReferenceEquals(run, active) && paused ? pausedAt : Seconds)), run.Running, run.Recorded, run.LaunchedAt, run.ClearedCycle, run.RecordId, run.RecordDate);
+        return new Transfer(1, UserPaused, delay, active is null ? null : Copy(active), manual.Values.Select(Copy).ToList(), detached.Select(Copy).ToList(), new(attempted));
     }
-    public void RestoreHandoff()
+
+    public void Restore(Transfer value)
     {
-        string file = store.Paths.Handoff;
-        if (!File.Exists(file) || store.Error is not null) return;
-        try
+        if (value.Schema != 1) throw new InvalidDataException("不支持的交接记录版本。");
+        Run Copy(TransferRun item)
         {
-            var value = Storage.JsonFile.Read<Transfer>(file);
-            if (value.Schema != 1) throw new InvalidDataException("不支持的交接记录版本。");
-            Run Copy(TransferRun item)
-            {
-                item.Task.Validate();
-                return new(item.Task, Seconds + item.Remaining) { Running = item.Running, Recorded = item.Recorded, LaunchedAt = item.LaunchedAt, ClearedCycle = item.ClearedCycle, RecordId = item.RecordId, RecordDate = item.RecordDate, Serial = ++serial };
-            }
-            active = value.Active is null ? null : Copy(value.Active); delay = value.Delay;
-            foreach (var item in value.Manual) manual.Add(item.Task.Id, Copy(item));
-            foreach (var item in value.Detached) detached.Add(Copy(item));
-            foreach (var item in value.Attempted) attempted.Add(item.Key, item.Value);
-            SetPause(value.Paused, false);
-            File.Delete(file);
+            item.Task.Validate();
+            return new(item.Task, Seconds + item.Remaining) { Running = item.Running, Recorded = item.Recorded, LaunchedAt = item.LaunchedAt, ClearedCycle = item.ClearedCycle, RecordId = item.RecordId, RecordDate = item.RecordDate, Serial = ++serial };
         }
-        catch (Exception ex) { store.Fail("无法恢复版本交接，已停止调度：" + ex.Message); }
+        active = value.Active is null ? null : Copy(value.Active); delay = value.Delay;
+        foreach (var item in value.Manual) manual.Add(item.Task.Id, Copy(item));
+        foreach (var item in value.Detached) detached.Add(Copy(item));
+        foreach (var item in value.Attempted) attempted.Add(item.Key, item.Value);
+        SetPause(value.Paused, false);
     }
+
     public bool Launching { get; private set; }
     public bool UserPaused { get; private set; }
     public bool Managing { get; private set; }

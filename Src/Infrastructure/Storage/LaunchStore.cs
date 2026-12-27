@@ -6,8 +6,23 @@ using System.Text.Json.Nodes;
 
 namespace AstralStation.Launch;
 
-public sealed class LaunchStore
+public sealed class LaunchStore : ILaunchState
 {
+    IReadOnlyList<LaunchTask> ILaunchState.Tasks => Tasks;
+
+    public void SaveHandoff(Scheduler scheduler) => JsonFile.Write(Paths.Handoff, scheduler.Capture(), backup: false);
+
+    public void RestoreHandoff(Scheduler scheduler)
+    {
+        if (Error is not null || !File.Exists(Paths.Handoff)) return;
+        try
+        {
+            scheduler.Restore(JsonFile.Read<Scheduler.Transfer>(Paths.Handoff));
+            File.Delete(Paths.Handoff);
+        }
+        catch (Exception ex) { Fail("无法恢复版本交接，已停止调度：" + ex.Message); }
+    }
+
     private static JsonSerializerOptions Json => JsonFile.Options;
     internal DataPaths Paths { get; }
     public string Root { get; }

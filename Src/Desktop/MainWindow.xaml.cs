@@ -83,7 +83,7 @@ public sealed partial class MainWindow : Window
         desktop.UpgradeRequested += () =>
         {
             if (session.Interacting || session.Scheduler.Launching || session.Store.Error is not null) { Restore(); return; }
-            try { session.Scheduler.SaveHandoff(); RequestExit(); }
+            try { session.Store.SaveHandoff(session.Scheduler); RequestExit(); }
             catch (Exception ex) { session.Store.Fail("版本交接失败：" + ex.Message); Restore(); }
         };
         desktop.MenuActive += active => { if (active) trayScope = session.Interaction(); else { trayScope?.Dispose(); trayScope = null; } };
