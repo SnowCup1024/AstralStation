@@ -20,6 +20,8 @@ AppName=星间驿站
 AppVersion=Alpha {#DisplayVersion}
 AppVerName=星间驿站 Alpha {#DisplayVersion}
 VersionInfoVersion={#FileVersion}
+VersionInfoTextVersion=Alpha {#DisplayVersion}
+VersionInfoProductTextVersion=Alpha {#DisplayVersion}
 DefaultDirName={code:InitialDirectory}
 UsePreviousAppDir=yes
 DisableDirPage=no
@@ -198,7 +200,8 @@ begin
     RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', PreviousVersion);
   if Pos('Alpha ', PreviousVersion) = 1 then Delete(PreviousVersion, 1, 6);
   if PreviousVersion <> '' then begin
-    if StrToVersion(PreviousVersion, Installed) and StrToVersion('{#DisplayVersion}', Current) then begin
+    if PreviousVersion = '{#DisplayVersion}' then InstallMode := '修复安装'
+    else if StrToVersion(PreviousVersion, Installed) and StrToVersion('{#InstallVersion}', Current) then begin
       if ComparePackedVersion(Installed, Current) < 0 then InstallMode := '更新'
       else if ComparePackedVersion(Installed, Current) = 0 then InstallMode := '修复安装'
       else InstallMode := '禁止降级';

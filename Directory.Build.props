@@ -1,7 +1,8 @@
 <Project>
   <PropertyGroup>
-    <Version>1.0.0-alpha.108</Version>
-    <AstralDisplayVersion>10.8</AstralDisplayVersion>
+    <Version>1.0.0-alpha.109</Version>
+    <AstralDisplayVersion>Release</AstralDisplayVersion>
+    <AstralInstallVersion>10.9</AstralInstallVersion>
     <BaseOutputPath>$(MSBuildThisFileDirectory).build/Output/$(MSBuildProjectName)/</BaseOutputPath>
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory).build/Obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
     <Deterministic>true</Deterministic>

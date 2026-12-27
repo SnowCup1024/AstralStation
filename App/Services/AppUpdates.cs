@@ -24,7 +24,7 @@ public static class AppUpdates
         }
     }
     public static bool Installed => InstalledExe is not null;
-    private static bool SetupName(string path) => Regex.IsMatch(Path.GetFileName(path), @"^AstralStation-Alpha-[0-9]+(?:\.[0-9]+){1,2}-Setup\.exe$", RegexOptions.CultureInvariant);
+    private static bool SetupName(string path) => Regex.IsMatch(Path.GetFileName(path), @"^AstralStation-Alpha-(?:Release|[0-9]+(?:\.[0-9]+){1,2})-Setup\.exe$", RegexOptions.CultureInvariant);
     private static void Open(string target) { using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
     public static Border Card(Dialogs dialogs)
     {

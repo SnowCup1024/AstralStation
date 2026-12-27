@@ -5,6 +5,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     [xml]$metadata = Get-Content -LiteralPath Directory.Build.props
     $display = [string]$metadata.Project.PropertyGroup.AstralDisplayVersion
+    $installVersion = [string]$metadata.Project.PropertyGroup.AstralInstallVersion
     $version = [string]$metadata.Project.PropertyGroup.Version
     $revision = [int]($version -replace '^.*-alpha\.', '')
     $buildRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '.build'))
@@ -56,7 +57,7 @@ try {
         }
     }
     [IO.File]::WriteAllLines($fileList, $entries, [Text.UTF8Encoding]::new($false))
-    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DFileVersion=1.0.0.'+$revision) ('/DAppIcon='+(Join-Path $PSScriptRoot 'App/Assets/App.ico')) (Join-Path $PSScriptRoot 'Installer/Setup.iss')
+    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DInstallVersion='+$installVersion) ('/DFileVersion=1.0.0.'+$revision) ('/DAppIcon='+(Join-Path $PSScriptRoot 'App/Assets/App.ico')) (Join-Path $PSScriptRoot 'Installer/Setup.iss')
     if ($LASTEXITCODE -ne 0) { throw '安装器构建失败。' }
     Get-Item -LiteralPath (Join-Path $release ('AstralStation-Alpha-'+$display+'-Setup.exe')) | Select-Object FullName,Length
 } finally { Pop-Location }
