@@ -45,7 +45,7 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 
 ### 工程与本地打包
 
-[解决方案](AstralStation.slnx) 收录 Src/App 主程序和 Src/Monitor 后台，共享协议放在 Src/Monitoring。应用图片与图标归属 Src/App/Assets。SteamLaunchPage 只在主程序中编译，配置和键值解析由两端共享。LaunchSession 驱动 Scheduler，CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。公共构建属性在 Directory.Build.props，安装向导在 Installer。
+[解决方案](AstralStation.slnx) 收录 四个工程。Core 定义模型和业务规则，不依赖其他项目。Infrastructure 实现平台和数据访问，仅引用 Core。Desktop 与 Monitor 分别引用这两个类库，彼此独立。WinUI、MVVM 和依赖注入仅用于 Desktop，图片与图标位于 Src/Desktop/Assets。SteamLaunchPage 只在主程序中编译，配置和键值解析由两端共享。LaunchSession 驱动 Scheduler，CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。公共构建属性在 Directory.Build.props，安装向导在 Installer。
 
 Windows x64 上使用 global.json 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。编译器放入 PATH 或 .build/Tools/Inno，也可传入 -InnoCompiler 指定路径。在仓库根目录执行 [Scripts/Build.ps1](Scripts/Build.ps1)，输出到 .build/<标签>/AstralStation-<标签>-Setup.exe。
 

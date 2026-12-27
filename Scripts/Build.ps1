@@ -34,7 +34,7 @@ try {
     }
     Clear-Generated $stage
     Clear-Generated $release
-    dotnet publish Src/App/AstralStation.csproj -c Release -r win-x64 --self-contained true -o $stage
+    dotnet publish Src/Desktop/AstralStation.csproj -c Release -r win-x64 --self-contained true -o $stage
     if ($LASTEXITCODE -ne 0) { throw '应用发布失败。' }
     dotnet publish Src/Monitor/AstralStation.Monitor.csproj -c Release -r win-x64 --self-contained true -o $stage
     if ($LASTEXITCODE -ne 0) { throw '后台发布失败。' }
@@ -59,7 +59,7 @@ try {
         $entries.Add(('Source: "{0}"; DestDir: "{1}"; Flags: ignoreversion; Check: NeedsFile(''{2}'', ''{3}'')' -f $file.FullName, $destination, $argument, $digest))
     }
     [IO.File]::WriteAllLines($fileList, $entries, [Text.UTF8Encoding]::new($false))
-    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DTag='+$tag) ('/DFileVersion='+$version) ('/DAppIcon='+(Join-Path $root 'Src/App/Assets/App.ico')) (Join-Path $root 'Installer/Setup.iss')
+    & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DTag='+$tag) ('/DFileVersion='+$version) ('/DAppIcon='+(Join-Path $root 'Src/Desktop/Assets/App.ico')) (Join-Path $root 'Installer/Setup.iss')
     if ($LASTEXITCODE -ne 0) { throw '安装器构建失败。' }
     Get-Item -LiteralPath (Join-Path $release ('AstralStation-'+$tag+'-Setup.exe')) | Select-Object FullName,Length
 } finally { Pop-Location }

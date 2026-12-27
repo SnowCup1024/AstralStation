@@ -406,7 +406,7 @@ internal sealed partial class SteamLaunch
             ValidatePaths(); _ = ReadReceipt();
             if (!File.Exists(ExePath) || !File.Exists(AcfPath) || !File.Exists(ConfigPath)) return (false, "请完成空 EXE、ACF 和启动配置。");
             var saved = JsonSerializer.Deserialize<Settings>(File.ReadAllText(ConfigPath), Json) ?? throw new InvalidDataException("启动配置为空。");
-            static bool SamePath(string left, string right) => !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right)
+            static bool SamePath(string? left, string? right) => !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right)
                 && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)), StringComparison.OrdinalIgnoreCase);
             if (saved.BridgeExecutable?.EndsWith(@"\Monitor\AstralStation.Monitor.exe", StringComparison.OrdinalIgnoreCase) == true
                 && !SamePath(saved.BridgeExecutable, Config.BridgeExecutable))

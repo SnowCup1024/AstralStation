@@ -8,9 +8,10 @@
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <ApplicationIcon>../App/Assets/App.ico</ApplicationIcon>
+    <ApplicationIcon>../Desktop/Assets/App.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Monitoring/*.cs" Link="Monitoring/%(Filename)%(Extension)" />
+    <ProjectReference Include="../Core/AstralStation.Core.csproj" />
+    <ProjectReference Include="../Infrastructure/AstralStation.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

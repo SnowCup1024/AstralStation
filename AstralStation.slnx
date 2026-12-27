@@ -1,1 +1,6 @@
-<Solution><Project Path="Src/App/AstralStation.csproj" /><Project Path="Src/Monitor/AstralStation.Monitor.csproj" /></Solution>
+<Solution>
+  <Project Path="Src/Core/AstralStation.Core.csproj" />
+  <Project Path="Src/Desktop/AstralStation.csproj" />
+  <Project Path="Src/Infrastructure/AstralStation.Infrastructure.csproj" />
+  <Project Path="Src/Monitor/AstralStation.Monitor.csproj" />
+</Solution>
