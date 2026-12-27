@@ -1,5 +1,4 @@
 using Microsoft.UI.Dispatching;
-using System.Diagnostics;
 
 namespace AstralStation.Launch;
 
@@ -58,5 +57,12 @@ public sealed class LaunchSession : IDisposable
         catch (Exception ex) { Store.Fail("调度已停止：" + ex.Message); Scheduler.SetPause(true, Managing || Interacting); }
         finally { ticking = false; if (!disposed) Notify(); }
     }
-    public void Dispose() { disposed = true; timer.Stop(); timer.Tick -= Tick; Store.PendingHistory.GetAwaiter().GetResult(); }
+    public void Dispose()
+    {
+        disposed = true;
+        timer.Stop();
+        timer.Tick -= Tick;
+        // Pending writes use only the thread pool and must finish before releasing the instance mutex.
+        Store.PendingHistory.GetAwaiter().GetResult();
+    }
 }

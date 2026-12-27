@@ -1,4 +1,5 @@
 using System.Globalization;
+
 namespace AstralStation.Launch;
 
 internal sealed class HistoryViewModel(LaunchStore store)

@@ -50,7 +50,7 @@ internal sealed class SteamLaunchViewModel(SteamLaunch service, MonitorClient mo
 
     private async Task<bool> ReadVersion(SteamLaunch snapshot, string library, int revision)
     {
-        await Task.Run(async () => { if (File.Exists(snapshot.AcfPath)) await snapshot.Fetch(false); });
+        await Task.Run(async () => { if (snapshot.ManifestExists) await snapshot.Fetch(false); });
         if (revision != operationRevision || !string.Equals(service.Config.Library, library, StringComparison.OrdinalIgnoreCase)) return false;
         service.UseVersion(snapshot);
         return true;
@@ -77,7 +77,7 @@ internal sealed class SteamLaunchViewModel(SteamLaunch service, MonitorClient mo
             }
             var placeholder = target.Length == 0 ? (Text: "当前不存在", BlockReason: (string?)null, NonEmpty: false) : snapshot.PlaceholderStatus();
             return new Status(reasons, stepReasons, target, manifest, placeholder,
-                manifestState, File.Exists(manifest), snapshot.ConfigurationStatus());
+                manifestState, snapshot.ManifestExists, snapshot.ConfigurationStatus());
 
         });
     }

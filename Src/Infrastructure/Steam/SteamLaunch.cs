@@ -50,6 +50,7 @@ internal sealed partial class SteamLaunch
     public List<string> Libraries { get; private set; } = [];
     public string ConfigPath => Path.Combine(Root, "config.json");
     private string ReceiptPath => Path.Combine(Root, "original.json");
+    public bool ManifestExists => Path.IsPathFullyQualified(Config.Library) && File.Exists(AcfPath);
     public string AcfPath => Under(Config.Library, "steamapps", $"appmanifest_{AppId}.acf");
     public string ExePath => Under(Config.Library, "steamapps", "common", Latest?.InstallDir ?? InstalledDirectory(), Latest?.Executable ?? "Endfield.exe");
     public string LocalConfigPath => Under(SteamRoot, "userdata", AccountId(Config.Account), "config", "localconfig.vdf");

@@ -1,10 +1,5 @@
 using System.Diagnostics;
-using System.Net.Http;
 using System.Text;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using Microsoft.Win32;
-using AstralStation.Monitoring;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -295,10 +290,10 @@ public sealed partial class SteamLaunchPage : UserControl
     }
     private async Task CheckVersion()
     {
-        Pull();
         var current = model;
         try
         {
+            Pull();
             if (await current.CheckVersion() && current == model) Refresh();
         }
         catch (Exception ex)

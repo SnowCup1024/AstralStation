@@ -39,6 +39,14 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 4. 每组列表上方写 `YYYY-MM-DD HH:mm:ss（UTC） · 提交`，接以短提交号为文字、完整提交地址为目标的链接。时间取 GitHub 主分支实际推送时间。一次推送多笔提交时共用时间，按提交顺序倒排，推送只计一次。
 5. 当前提交先标为 **本次更新**，未推送不计入统计。下一次提交前用真实时间和链接补齐已推送条目。若多笔提交待推送，分别保留占位，按 Git 历史核对。除补齐元数据和更新摘要统计外，保留已记录内容。纠错和撤回另记在发生变更的条目下。
 
+## 源码组织
+
+同一业务中经常一起修改的模型、枚举和小型辅助类型可放在同一个文件。几行或十几行的独立文件优先考虑归并，XAML 配套文件、职责独立或有明确扩展计划的实现可保留。仅在减少依赖或能独立验证行为时引入接口。窗口负责导航、弹窗及生命周期，ViewModel 管理页面状态和命令。
+
+- Core 中的 Scheduler 通过 ILaunchState 和 ILaunchProcesses 访问调度状态与进程。Desktop 负责定时驱动，Infrastructure 保存交接快照并执行系统操作。
+- 启动历史按序异步写入，退出前等待完成。任务或完成状态读取失败时停止调度，日志、托盘、历史和设置故障单独提示。
+- 同一主程序内按数据目录串行修改监测配置。自动联动在启动扫描后或 Steam 页面所在窗口重新激活时检查，定时刷新只读取状态。
+
 ## 验证与构建
 
 ### 隔离验证
@@ -49,7 +57,7 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 
 ### 工程与本地打包
 
-[解决方案](AstralStation.slnx) 收录四个工程。Core 按启动与监测归并相关模型，定义队列匹配、周期计算等业务规则，不依赖其他项目。Infrastructure 实现平台和数据访问，仅引用 Core。Desktop 与 Monitor 分别引用这两个类库，彼此独立。WinUI、MVVM 和依赖注入仅用于 Desktop，图片与图标位于 Src/Desktop/Assets。SteamLaunchPage 只在主程序中编译。Infrastructure/Steam 分离安装识别、元数据、键值解析和文件事务。后台只调用配置检查，不执行编辑操作。LaunchSession 驱动 Scheduler，CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。Infrastructure/Windows 管理系统操作，Monitoring 中 MonitorWorker 负责进程启停和管道通信，MonitorClient 串行协调配置与登录启动项，Storage 负责持久化。Desktop 使用 CommunityToolkit.Mvvm，窗口创建时注册共享服务并在关闭时释放。Views 使用 XAML，ViewModels 管理状态与命令，窗口和弹窗交互留在视图。公共构建属性在 Directory.Build.props，安装向导在 Installer。
+[解决方案](AstralStation.slnx) 收录四个工程。Core 按启动与监测归并相关模型，定义队列匹配、周期计算等业务规则，不依赖其他项目。Infrastructure 实现平台和数据访问，仅引用 Core。Desktop 与 Monitor 分别引用这两个类库，彼此独立。WinUI、MVVM 和依赖注入仅用于 Desktop，图片与图标位于 Src/Desktop/Assets。SteamLaunchPage 只在主程序中编译。Infrastructure/Steam 分离安装识别、元数据、键值解析和文件事务。后台只调用配置检查，不执行编辑操作。CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。Infrastructure/Windows 管理系统操作，Monitoring 中 MonitorWorker 负责进程启停和管道通信，MonitorClient 串行协调配置与登录启动项，Storage 负责持久化。Desktop 使用 CommunityToolkit.Mvvm，窗口创建时注册共享服务并在关闭时释放。Views 使用 XAML，ViewModels 管理状态与命令，窗口和弹窗交互留在视图。公共构建属性在 Directory.Build.props，安装向导在 Installer。
 
 Windows x64 上使用 global.json 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。编译器放入 PATH 或 .build/Tools/Inno，也可传入 -InnoCompiler 指定路径。在仓库根目录执行 [Scripts/Build.ps1](Scripts/Build.ps1)，输出到 .build/<标签>/AstralStation-<标签>-Setup.exe。
 
