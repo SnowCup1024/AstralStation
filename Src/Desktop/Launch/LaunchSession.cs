@@ -58,5 +58,5 @@ public sealed class LaunchSession : IDisposable
         catch (Exception ex) { Store.Fail("调度已停止：" + ex.Message); Scheduler.SetPause(true, Managing || Interacting); }
         finally { ticking = false; if (!disposed) Notify(); }
     }
-    public void Dispose() { disposed = true; timer.Stop(); timer.Tick -= Tick; }
+    public void Dispose() { disposed = true; timer.Stop(); timer.Tick -= Tick; Store.PendingHistory.GetAwaiter().GetResult(); }
 }

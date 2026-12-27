@@ -16,7 +16,11 @@ public sealed class LaunchStore
     public List<Activity> Activities { get; } = [];
     private Dictionary<string, string> state = [];
     public string? Error { get; private set; }
-    public int Revision { get; private set; }
+    private int revision;
+    private volatile string? historyError;
+    public int Revision => Volatile.Read(ref revision);
+    public string? HistoryError => historyError;
+    public Task PendingHistory { get; private set; } = Task.CompletedTask;
     public LaunchStore(string root)
     {
         Root = root;
@@ -128,19 +132,52 @@ public sealed class LaunchStore
 
     internal MonthlyHistory<LaunchRecord> History => new(Paths.LaunchHistory, LegacyRecords, ValidateDay);
 
+    // The dispatcher enqueues immutable inputs. Each change observes the preceding write.
+    private void QueueHistory(string date, Action<List<LaunchRecord>> change)
+    {
+        Writable();
+        if (!ValidDate(date)) throw new InvalidDataException("历史日期无效。");
+        var previous = PendingHistory;
+        PendingHistory = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            try
+            {
+                var history = History;
+                var month = history.Read(date[..7]);
+                if (!month.TryGetValue(date, out var records)) month[date] = records = [];
+                change(records);
+                history.Save(date[..7], month);
+                Interlocked.Increment(ref revision);
+            }
+            catch (Exception ex)
+            {
+                historyError ??= $"{date} 运行记录未保存：{ex.Message}";
+            }
+        });
+    }
+
     public string RecordLaunch(LaunchTask task, DateTime launchedAt)
     {
-        Writable(); string date = task.Cycle(launchedAt); var month = History.Read(date[..7]);
-        if (!month.TryGetValue(date, out var records)) month[date] = records = [];
-        string id = Guid.NewGuid().ToString();
-        records.Add(new() { Id = id, Name = task.Name, Path = task.Path, Time = launchedAt.ToString("yyyy-MM-dd HH:mm:ss"), ResetSeconds = task.ResetSeconds });
-        History.Save(date[..7], month); Revision++; return id;
+        var entry = new LaunchRecord
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = task.Name,
+            Path = task.Path,
+            Time = launchedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            ResetSeconds = task.ResetSeconds
+        };
+        QueueHistory(task.Cycle(launchedAt), records => records.Add(entry));
+        return entry.Id;
     }
+
     public void Finish(string date, string id, DateTime ended)
     {
-        Writable(); var month = History.Read(date[..7]);
-        if (!month.TryGetValue(date, out var records)) month[date] = records = [];
-        var record = records.FirstOrDefault(r => r.Id == id) ?? throw new InvalidDataException("找不到待补写退出时间的记录。");
-        record.EndTime = ended.ToString("yyyy-MM-dd HH:mm:ss"); History.Save(date[..7], month); Revision++;
+        QueueHistory(date, records =>
+        {
+            var record = records.FirstOrDefault(r => r.Id == id)
+                ?? throw new InvalidDataException("找不到待补写退出时间的记录。");
+            record.EndTime = ended.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        });
     }
 }

@@ -50,7 +50,7 @@ public sealed partial class LaunchPage : UserControl
         RingLabel.Text = display.Label; RingValue.Text = display.Value; RingTask.Text = display.Name;
         PauseButton.Content = session.Scheduler.UserPaused ? "恢复自动队列" : "暂停自动队列";
         EmptyQueue.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ErrorBar.Message = session.Store.Error ?? session.Store.Warning ?? "";
+        ErrorBar.Message = session.Store.Error ?? session.Store.HistoryError ?? session.Store.Warning ?? "";
         ErrorBar.Severity = session.Store.Error is null ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
         ErrorBar.IsOpen = ErrorBar.Message.Length > 0;
         RunButton.IsEnabled = QueueList.SelectedItem is not null && session.Store.Error is null;

@@ -179,7 +179,7 @@ public sealed partial class MainWindow : Window
     private void Restore() { foreach (var request in running.Values) request.Attempted = true; if (session.Scheduler.AllDone) { completionEligible = false; CancelCountdown(); } desktop.Restore(); }
     private void RequestExit() { if (session.Interacting || session.Scheduler.Launching) { Restore(); return; } forceExit = true; completionDialog?.Hide(); Close(); }
     private void CancelCountdown() { closeDeadline = null; completionDialog?.Hide(); }
-    private bool CanClose => completionEligible && session.Store.Settings.AutoClose && !keepOpen && session.Scheduler.AllDone && !session.Interacting && session.Store.Error is null;
+    private bool CanClose => session.Store.PendingHistory.IsCompleted && session.Store.HistoryError is null && completionEligible && session.Store.Settings.AutoClose && !keepOpen && session.Scheduler.AllDone && !session.Interacting && session.Store.Error is null;
     private void UpdateLifecycle()
     {
         if (closed) return;
