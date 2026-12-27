@@ -96,6 +96,11 @@ public sealed partial class MainWindow : Window
             if (session.Store.Settings.Tray && session.Store.Settings.CloseToTray) { args.Cancel = true; desktop.Minimize(); }
         };
         Closed += (_, _) => { closed = true; recommendationScan.Cancel(); recommendationScan.Dispose(); completionDialog?.Hide(); services.Dispose(); };
+        Activated += async (_, args) =>
+        {
+            if (!closed && args.WindowActivationState != WindowActivationState.Deactivated &&
+                PageHost.Content is SteamLaunchPage page) await page.CheckAutomaticLink();
+        };
         Root.Loaded += async (_, _) =>
         {
             session.Start(); if (background && session.Store.Settings.Tray) desktop.Minimize();

@@ -197,14 +197,7 @@ internal sealed partial class SteamLaunch
     {
         GuardInstallation();
         var acf = new Kv(File.Exists(AcfPath) ? File.ReadAllText(AcfPath) : "\"AppState\"\n{\n}\n");
-        // Public universe; fully installed placeholder. No payload has been downloaded.
-        var fields = new Dictionary<string, string> { ["appid"] = AppId, ["Universe"] = "1", ["name"] = metadata.Name,
-            ["StateFlags"] = "4", ["installdir"] = metadata.InstallDir, ["SizeOnDisk"] = "0", ["buildid"] = metadata.Build,
-            ["LastUpdated"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ["AutoUpdateBehavior"] = "1" };
-        // 1 = only update on launch; it is not a fictitious "never update" flag.
-        foreach (var pair in fields) acf = new Kv(acf.Set(["AppState", pair.Key], pair.Value));
-        string depotText = "{\n" + string.Join("\n", metadata.Depots.Select(d => $"\t\t\"{d.Id}\"\n\t\t{{\n\t\t\t\"manifest\" \"{d.Manifest}\"\n\t\t\t\"size\" \"0\"\n\t\t}}")) + "\n\t}";
-        return acf.SetRaw(["AppState", "InstalledDepots"], depotText);
+        return SteamMetadataClient.RenderManifest(acf, metadata);
     }
     private void GuardInstallation()
     {
@@ -287,36 +280,25 @@ internal sealed partial class SteamLaunch
     {
         Require(action);
         NoLinks(Root);
-        var receipt = ReadReceipt(); var changes = new List<Change>(); var details = new List<string>();
-        void FileChange(string path, byte[] next, string kind, string label)
-        {
-            NoLinks(path);
-            byte[]? before = ReadBytes(path);
-            var owned = receipt.Files.SingleOrDefault(o => o.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-            if (owned is not null && !Equal(before, Convert.FromBase64String(owned.Applied)) && kind != "acf") throw new InvalidOperationException("文件已被外部修改，已拒绝覆盖：" + path);
-            if (owned is null) { owned = new() { Path = path, Kind = kind, Original = before is null ? null : Convert.ToBase64String(before) }; receipt.Files.Add(owned); }
-            owned.Applied = Convert.ToBase64String(next);
-            if (!Equal(before, next)) { changes.Add(new(path, before, next, label)); details.Add($"{label}\n{path}"); }
-        }
+        var plan = new SteamFileTransaction.Builder(ReadReceipt());
         if (action is not ("exe" or "acf" or "runtime")) throw new InvalidOperationException("不支持的配置操作。");
         GuardInstallation();
         if (action == "exe")
         {
             if (Latest is null) throw new InvalidOperationException("请先获取最新数据，确认 Steam 的 EXE 目标路径。");
-            FileChange(ExePath, [], "exe", "生成零字节 EXE");
+            plan.Add(ExePath, [], "exe", "生成零字节 EXE");
         }
         if (action == "acf")
         {
             if (Latest is null || Draft is null || draftLibrary != Config.Library) throw new InvalidOperationException("请先点击“获取最新数据并生成”。");
-            FileChange(AcfPath, Utf8(GenerateAcf(Latest)), "acf", $"{(File.Exists(AcfPath) ? "更新" : "应用")} ACF，buildid → {Latest.Build}，SizeOnDisk → 0");
+            plan.Add(AcfPath, Utf8(GenerateAcf(Latest)), "acf", $"{(File.Exists(AcfPath) ? "更新" : "应用")} ACF，buildid → {Latest.Build}，SizeOnDisk → 0");
         }
         if (action is "acf" or "runtime")
         {
             SteamBridge.RequireIdle(); ValidatePaths();
-            FileChange(ConfigPath, Utf8(JsonSerializer.Serialize(Config, Json)), "config", $"保存启动设置\n官方启动器：{Config.Launcher}\n国服目录：{Config.GameDirectory}\n启动参数：{Config.Arguments}\n退出等待：{Config.ExitGraceSeconds} 秒\n关闭本次新开的启动器：{(Config.CloseOwnedLauncher ? "开启" : "关闭")}");
+            plan.Add(ConfigPath, Utf8(JsonSerializer.Serialize(Config, Json)), "config", $"保存启动设置\n官方启动器：{Config.Launcher}\n国服目录：{Config.GameDirectory}\n启动参数：{Config.Arguments}\n退出等待：{Config.ExitGraceSeconds} 秒\n关闭本次新开的启动器：{(Config.CloseOwnedLauncher ? "开启" : "关闭")}");
         }
-        changes.Add(new(ReceiptPath, ReadBytes(ReceiptPath), Utf8(JsonSerializer.Serialize(receipt, Json)), "保存原始配置备份"));
-        return new(changes, string.Join("\n\n", details));
+        return plan.Build(ReceiptPath);
     }
     public void Apply(Plan plan) => SteamFileTransaction.Apply(plan, ConfigPath, checkSteamClosed);
     public bool Configured() => ConfigurationStatus().Ready;

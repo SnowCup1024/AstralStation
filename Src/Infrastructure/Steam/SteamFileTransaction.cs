@@ -1,11 +1,34 @@
 using AstralStation.Monitoring;
-using Microsoft.Win32;
+using System.Text.Json;
 using static AstralStation.SteamLaunch;
 
 namespace AstralStation;
 
 internal static class SteamFileTransaction
 {
+    internal sealed class Builder(Receipt receipt)
+    {
+        private readonly List<Change> changes = [];
+        private readonly List<string> details = [];
+
+        public void Add(string path, byte[] next, string kind, string label)
+        {
+            NoLinks(path);
+            byte[]? before = ReadBytes(path);
+            var owned = receipt.Files.SingleOrDefault(o => o.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+            if (owned is not null && !Equal(before, Convert.FromBase64String(owned.Applied)) && kind != "acf") throw new InvalidOperationException("文件已被外部修改，已拒绝覆盖：" + path);
+            if (owned is null) { owned = new() { Path = path, Kind = kind, Original = before is null ? null : Convert.ToBase64String(before) }; receipt.Files.Add(owned); }
+            owned.Applied = Convert.ToBase64String(next);
+            if (!Equal(before, next)) { changes.Add(new(path, before, next, label)); details.Add($"{label}\n{path}"); }
+        }
+
+        public Plan Build(string receiptPath)
+        {
+            changes.Add(new(receiptPath, ReadBytes(receiptPath), JsonSerializer.SerializeToUtf8Bytes(receipt, Json), "保存原始配置备份"));
+            return new(changes, string.Join("\n\n", details));
+        }
+    }
+
     public static void Apply(Plan plan, string configPath, Action checkSteamClosed)
     {
         if (plan.Changes.Any(c => c.Path.Equals(configPath, StringComparison.OrdinalIgnoreCase))) SteamBridge.RequireIdle();

@@ -28,4 +28,16 @@ internal static class SteamMetadataClient
         if (result.InstallDir.Contains('\\') || result.InstallDir.Contains('/') || !result.Executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !ulong.TryParse(build, out ulong b) || b == 0 || manifests.Count == 0 || manifests.Any(d => !ulong.TryParse(d.Manifest, out ulong id) || id == 0)) throw new InvalidOperationException("Steam 返回的构建数据不完整，未生成 ACF。");
         return result;
     }
+
+    internal static string RenderManifest(Kv acf, Metadata metadata)
+    {
+        // Public universe; fully installed placeholder. No payload has been downloaded.
+        var fields = new Dictionary<string, string> { ["appid"] = AppId, ["Universe"] = "1", ["name"] = metadata.Name,
+            ["StateFlags"] = "4", ["installdir"] = metadata.InstallDir, ["SizeOnDisk"] = "0", ["buildid"] = metadata.Build,
+            ["LastUpdated"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ["AutoUpdateBehavior"] = "1" };
+        // 1 = only update on launch; it is not a fictitious "never update" flag.
+        foreach (var pair in fields) acf = new Kv(acf.Set(["AppState", pair.Key], pair.Value));
+        string depotText = "{\n" + string.Join("\n", metadata.Depots.Select(d => $"\t\t\"{d.Id}\"\n\t\t{{\n\t\t\t\"manifest\" \"{d.Manifest}\"\n\t\t\t\"size\" \"0\"\n\t\t}}")) + "\n\t}";
+        return acf.SetRaw(["AppState", "InstalledDepots"], depotText);
+    }
 }

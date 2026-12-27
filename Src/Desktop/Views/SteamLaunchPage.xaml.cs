@@ -36,7 +36,6 @@ public sealed partial class SteamLaunchPage : UserControl
     private readonly List<(Button Button, string Action)> guarded = [];
     private static TextBox ReadOnly() => new() { IsReadOnly = true, MinWidth = 80 };
     private static PathLabel PathDisplay() => new() { MinWidth = 0, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
-    private bool autoLinkAttempted;
     private SteamLaunchViewModel model = null!;
     internal SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, string? testData = null, string? testSteam = null)
     {
@@ -60,7 +59,7 @@ public sealed partial class SteamLaunchPage : UserControl
     private async Task InitializePage(string? testData, string? testSteam)
     {
         service = await Task.Run(() => new SteamLaunch(testData, testSteam));
-        model = new(service);
+        model = new(service, monitor);
         linkSettings.Click += async (_, _) => await Run(ShowSteamLink);
         var tileContent = new StackPanel { Spacing = 12, Width = 150, HorizontalAlignment = HorizontalAlignment.Center };
         tileContent.Children.Add(icon); tileContent.Children.Add(new TextBlock { Text = SteamLaunch.GameName, TextAlignment = TextAlignment.Center });
@@ -150,7 +149,7 @@ public sealed partial class SteamLaunchPage : UserControl
         {
             var snapshot = service.Snapshot(); snapshot.SetSteamRoot(path); return snapshot;
         });
-        service = next; model = new(service); versionChecks.Clear(); ReloadSteamLocations(); Pull();
+        service = next; model = new(service, monitor); ReloadSteamLocations(); Pull();
         ShowNotice("已识别 Steam 路径，并刷新账号与安装位置。", false);
     }
     public void ShowGames()
@@ -177,14 +176,14 @@ public sealed partial class SteamLaunchPage : UserControl
             catch { /* Automatic discovery skips unavailable locations; explicit detection reports errors. */ }
         }
         Pull(); Refresh();
+        await CheckAutomaticLink();
     }
     private void Pull()
     {
-        service.Config.Account = (accounts.SelectedItem as SteamLaunch.Account)?.Id ?? "";
-        service.Config.Library = (libraries.SelectedItem as ComboBoxItem)?.Tag as string ?? service.Config.Library;
-        service.Config.Launcher = launcher.Text.Trim().Trim('"'); service.Config.GameDirectory = game.Text.Trim().Trim('"');
-        launcher.Text = service.Config.Launcher; game.Text = service.Config.GameDirectory;
-        string path = string.IsNullOrWhiteSpace(service.Config.GameDirectory) ? "" : Path.Combine(service.Config.GameDirectory, "Endfield.exe");
+        string path = model.UpdateSelection((accounts.SelectedItem as SteamLaunch.Account)?.Id,
+            (libraries.SelectedItem as ComboBoxItem)?.Tag as string, launcher.Text, game.Text);
+        launcher.Text = service.Config.Launcher;
+        game.Text = service.Config.GameDirectory;
         if (icon.Path != path) icon.Path = path;
     }
     private int refreshRevision;
@@ -227,16 +226,6 @@ public sealed partial class SteamLaunchPage : UserControl
                     acfState.Text = view.AcfState; applyAcf.Content = view.Exists ? "更新" : "应用";
                     tile.BorderBrush = new SolidColorBrush(view.Configuration.Ready ? Microsoft.UI.Colors.SeaGreen : Microsoft.UI.Colors.LightGray);
                     ToolTipService.SetToolTip(tile, view.Configuration.Message);
-                    if (!view.Configuration.Ready) autoLinkAttempted = false;
-                    else if (!autoLinkAttempted && !busy && !dialogs.Busy)
-                    {
-                        autoLinkAttempted = true;
-                        try
-                        {
-                            if (await monitor.SetSteamLink(true, automatic: true)) ShowNotice("配置已就绪，已自动开启终末地 Steam 时长联动。", false);
-                        }
-                        catch (Exception ex) { ShowNotice("时长联动未能自动开启，可从右上角重试：" + ErrorMessage(ex), true); }
-                    }
                 }
                 catch (Exception ex) { if (revision == refreshRevision) ShowNotice(ErrorMessage(ex), true); }
             } while (revision != refreshRevision);
@@ -304,41 +293,35 @@ public sealed partial class SteamLaunchPage : UserControl
         var cause = error.GetBaseException();
         return string.IsNullOrWhiteSpace(cause.Message) ? $"{cause.GetType().Name}（0x{cause.HResult:X8}）：操作失败。" : cause.Message;
     }
-    private int operationRevision;
-    private readonly Dictionary<string, Task<bool>> versionChecks = new(StringComparer.OrdinalIgnoreCase);
     private async Task CheckVersion()
     {
+        Pull();
+        var current = model;
         try
         {
-            Pull();
-            string library = service.Config.Library;
-            if (!Path.IsPathFullyQualified(library)) return;
-            if (!versionChecks.TryGetValue(library, out var work)) versionChecks[library] = work = ReadVersion(service.Snapshot(), library);
-            if (!await work && versionChecks.TryGetValue(library, out var current) && ReferenceEquals(current, work)) versionChecks.Remove(library);
-        }
-        catch (Exception ex) { ShowNotice(ErrorMessage(ex), true); }
-    }
-    private async Task<bool> ReadVersion(SteamLaunch snapshot, string library)
-    {
-        int revision = operationRevision;
-        try
-        {
-            await Task.Run(async () => { if (File.Exists(snapshot.AcfPath)) await snapshot.Fetch(false); });
-            if (revision != operationRevision || !string.Equals(service.Config.Library, library, StringComparison.OrdinalIgnoreCase)) return false;
-            service.UseVersion(snapshot); Refresh();
-            return true;
+            if (await current.CheckVersion() && current == model) Refresh();
         }
         catch (Exception ex)
         {
-            if (form.Visibility == Visibility.Visible && revision == operationRevision && service.Config.Library == library) ShowNotice(ErrorMessage(ex), true);
-            return false;
+            if (current == model && form.Visibility == Visibility.Visible) ShowNotice(ErrorMessage(ex), true);
         }
     }
+
+    public async Task CheckAutomaticLink()
+    {
+        if (!initialized || busy || dialogs.Busy) return;
+        try
+        {
+            if (await model.CheckAutomaticLink()) ShowNotice("配置已就绪，已自动开启终末地 Steam 时长联动。", false);
+        }
+        catch (Exception ex) { ShowNotice("时长联动未能自动开启，可从右上角重试：" + ErrorMessage(ex), true); }
+    }
+
     private async Task Run(Func<Task> operation)
     {
         if (busy) return;
         using var scope = dialogs.Interaction();
-        operationRevision++;
+        model.BeginOperation();
         busy = true; formHost.IsEnabled = back.IsEnabled = linkSettings.IsEnabled = false; notice.IsOpen = false;
         try { await operation(); }
         catch (Exception ex) { ShowNotice(ErrorMessage(ex), true); }
