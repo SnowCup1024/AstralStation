@@ -2,9 +2,9 @@ using System.Globalization;
 
 namespace AstralStation.Launch;
 
-internal static class CalendarMerger
+public static class CalendarMerger
 {
-    internal static List<LaunchRecord> Merge(IEnumerable<LaunchRecord> records)
+    public static List<LaunchRecord> Merge(IEnumerable<LaunchRecord> records)
     {
         static DateTime Stamp(string value) => DateTime.ParseExact(value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         static string Key(LaunchRecord record)
