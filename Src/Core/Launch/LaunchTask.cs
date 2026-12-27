@@ -1,10 +1,8 @@
-using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace AstralStation.Launch;
 
-public sealed class LaunchTask : INotifyPropertyChanged
+public sealed class LaunchTask
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string Name { get; set; } = "";
@@ -15,16 +13,6 @@ public sealed class LaunchTask : INotifyPropertyChanged
     public string WorkingDirectory { get; set; } = "";
     public int DelaySeconds { get; set; } = 30;
     public int TimeoutSeconds { get; set; } = 15;
-    private int order;
-    [JsonIgnore] public int Order { get => order; set { if (order == value) return; order = value; PropertyChanged?.Invoke(this, new(nameof(Order))); PropertyChanged?.Invoke(this, new(nameof(SeparatorOpacity))); } }
-    [JsonIgnore] public double SeparatorOpacity => Order > 1 ? 1 : 0;
-    private string status = "";
-    [JsonIgnore] public string Status { get => status; set { if (status == value) return; status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); } }
-    private string completion = "";
-    [JsonIgnore] public string Completion { get => completion; set { if (completion == value) return; completion = value; PropertyChanged?.Invoke(this, new(nameof(Completion))); } }
-    [JsonIgnore] public string ResetLabel => $"{TimeSpan.FromSeconds(ResetSeconds):hh\\:mm}";
-    [JsonIgnore] public string Detail => $"{ResetLabel}重置  启动前等待 {DelaySeconds} 秒";
-    public event PropertyChangedEventHandler? PropertyChanged;
     public override string ToString() => Name;
     public LaunchTask Clone() => new() { Id = Id, Name = Name, Path = Path, ProcessNames = [.. ProcessNames], ResetSeconds = ResetSeconds, Arguments = Arguments, WorkingDirectory = WorkingDirectory, DelaySeconds = DelaySeconds, TimeoutSeconds = TimeoutSeconds };
     public static string Normalize(string name)
