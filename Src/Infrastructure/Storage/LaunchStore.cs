@@ -27,14 +27,30 @@ public sealed class LaunchStore
             if (File.Exists(Paths.Tasks)) Tasks = ReadTasks(Paths.Tasks);
             if (File.Exists(Paths.State)) state = Read<Dictionary<string, string>>(Paths.State);
             if (state.Any(x => !ValidDate(x.Value))) throw new InvalidDataException("完成状态日期无效。");
+        }
+        catch (Exception ex) { Fail("数据读取失败，已停止调度。原文件不会覆盖，请检查 .bak 备份。\n" + ex.Message); }
+        try
+        {
             if (File.Exists(Paths.Settings)) Settings = Read<LaunchSettings>(Paths.Settings);
+        }
+        catch (Exception ex)
+        {
+            settingsDamaged = true;
+            Warn("设置无法读取，暂用默认值。请检查 " + Paths.Settings + " 和备份。" + ex.Message);
+        }
+        try
+        {
             foreach (string name in new[] { "runtime.previous.log", "runtime.log" })
                 if (File.Exists(Path.Combine(Paths.Logs, name))) foreach (string line in File.ReadLines(Path.Combine(Paths.Logs, name)))
                     if (line.Length > 20 && DateTime.TryParseExact(line[..19], "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) && time >= DateTime.Now.AddDays(-1) && time <= DateTime.Now) Activities.Add(new(time, line[20..]));
             Activities.Sort((a, b) => a.Time.CompareTo(b.Time));
         }
-        catch (Exception ex) { Fail("数据读取失败，已停止调度。原文件不会覆盖，请检查 .bak 备份。\n" + ex.Message); }
+        catch (Exception ex) { Warn("日志读取失败：" + ex.Message); }
     }
+
+    private bool settingsDamaged;
+    public string? Warning { get; private set; }
+    public void Warn(string message) => Warning ??= message;
     public void Fail(string error) => Error = error;
     private void Writable() { if (Error is not null) throw new InvalidOperationException(Error); }
     private static T Read<T>(string file) => JsonFile.Read<T>(file);
@@ -61,17 +77,29 @@ public sealed class LaunchStore
         if (next.Select(t => t.Id).Distinct().Count() != next.Count) throw new InvalidDataException("任务 ID 重复。");
         JsonFile.Write(Paths.Tasks, new { SchemaVersion = 1, Tasks = next }); Tasks = next;
     }
-    public void SaveSettings(LaunchSettings next) { Writable(); JsonFile.Write(Paths.Settings, next); Settings = next; }
+    public void SaveSettings(LaunchSettings next)
+    {
+        if (settingsDamaged) throw new InvalidOperationException("请先恢复损坏的设置文件并重启。");
+        JsonFile.Write(Paths.Settings, next);
+        Settings = next;
+    }
     public bool Done(LaunchTask task, DateTime now) => state.GetValueOrDefault(task.Id) == task.Cycle(now);
     public void Mark(LaunchTask task, DateTime now) { Writable(); var next = new Dictionary<string, string>(state) { [task.Id] = task.Cycle(now) }; JsonFile.Write(Paths.State, next); state = next; }
     public void Clear(string? id = null) { Writable(); var next = new Dictionary<string, string>(state); if (id is null) next.Clear(); else next.Remove(id); JsonFile.Write(Paths.State, next); state = next; }
     public void Log(string text)
     {
         Writable(); var now = DateTime.Now; text = text.Replace('\r', ' ').Replace('\n', ' ');
-        Directory.CreateDirectory(Paths.Logs);
-        string file = Path.Combine(Paths.Logs, "runtime.log");
-        if (File.Exists(file) && new FileInfo(file).Length > 1024 * 1024) File.Move(file, Path.Combine(Paths.Logs, "runtime.previous.log"), true);
-        File.AppendAllText(file, $"{now:yyyy-MM-dd HH:mm:ss} {text}\n", Encoding.UTF8);
+        try
+        {
+            Directory.CreateDirectory(Paths.Logs);
+            string file = Path.Combine(Paths.Logs, "runtime.log");
+            if (File.Exists(file) && new FileInfo(file).Length > 1024 * 1024) File.Move(file, Path.Combine(Paths.Logs, "runtime.previous.log"), true);
+            File.AppendAllText(file, $"{now:yyyy-MM-dd HH:mm:ss} {text}\n", Encoding.UTF8);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn("日志写入失败：" + ex.Message);
+        }
         Activities.Add(new(now, text)); Activities.RemoveAll(a => a.Time < now.AddDays(-1));
     }
     public static bool ValidDate(string value) => DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);

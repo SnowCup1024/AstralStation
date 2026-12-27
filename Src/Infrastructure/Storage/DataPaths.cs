@@ -30,7 +30,11 @@ internal sealed class DataPaths(string root)
             Copy("Monitor/active.json", Active);
             Copy("handoff.json", Handoff);
             foreach (string name in new[] { "runtime.log", "runtime.previous.log" })
-                Copy(name, Path.Combine(Logs, name));
+            {
+                try { Copy(name, Path.Combine(Logs, name)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { System.Diagnostics.Trace.WriteLine(ex); }
+            }
             using var completed = File.Create(marker);
         }
         finally { gate.ReleaseMutex(); }
@@ -40,6 +44,7 @@ internal sealed class DataPaths(string root)
     {
         string source = Path.Combine(root, name);
         if (!File.Exists(source) || File.Exists(destination)) return;
+        if (name.EndsWith(".json", StringComparison.Ordinal)) Copy(name + ".bak", destination + ".bak");
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         string temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

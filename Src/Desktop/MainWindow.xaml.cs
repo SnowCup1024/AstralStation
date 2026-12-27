@@ -55,7 +55,11 @@ public sealed partial class MainWindow : Window
         Root.RequestedTheme = session.Store.Settings.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
         Root.ActualThemeChanged += (_, _) => UpdateCaptionTheme();
         UpdateCaptionTheme();
-        try { desktop.SetTray(session.Store.Settings.Tray); } catch (Exception ex) { session.Store.Fail(ex.Message); }
+        try { desktop.SetTray(session.Store.Settings.Tray); } catch (Exception ex)
+        {
+            session.Store.Settings.Tray = false;
+            session.Store.Warn("托盘不可用：" + ex.Message);
+        }
         routes["launch"] = () => launchPage = new(session, dialogs);
         routes["calendar"] = Calendar;
         routes["steam"] = () =>
