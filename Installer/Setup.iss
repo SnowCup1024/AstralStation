@@ -43,7 +43,7 @@ UninstallDisplayName=星间驿站
 WizardStyle=modern
 Compression=lzma2/normal
 SolidCompression=no
-CloseApplications=yes
+CloseApplications=no
 RestartApplications=no
 AppMutex=Local\AstralStation.SteamLaunch.4732690
 SetupMutex=Local\AstralStation.Setup
@@ -189,35 +189,48 @@ end;
 
 procedure DetectInstallMode(Directory: String);
 var
-  Registered: String;
+  Registered, Numeric, Exe: String;
   Installed, Current: Int64;
+  Comparison: Integer;
 begin
-  InstallMode := '全新安装'; PreviousVersion := '';
+  InstallMode := '全新安装';
+  PreviousVersion := '';
   if Directory = '' then Exit;
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered) and SameDirectory(Directory, Registered) then
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered)
+     and SameDirectory(Directory, Registered) then
     RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'DisplayVersion', PreviousVersion);
-  if (PreviousVersion = '') and RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallDir', Registered) and SameDirectory(Directory, Registered) then
-    RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', PreviousVersion);
-  if Pos('v', PreviousVersion) = 1 then
-    RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', PreviousVersion);
-  if PreviousVersion <> '' then begin
-    if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = 'Release') or
-       (PreviousVersion = '10.8') then InstallMode := '更新'
-    else if StrToVersion(PreviousVersion, Installed) and StrToVersion('{#FileVersion}', Current) then begin
-      if ComparePackedVersion(Installed, Current) < 0 then InstallMode := '更新'
-      else if ComparePackedVersion(Installed, Current) = 0 then InstallMode := '修复安装'
-      else InstallMode := '禁止降级';
-    end else InstallMode := '修复现有安装';
-  end else if SameDirectory(Directory, PreviousDirectory) or
-    (FileExists(AddBackslash(Directory) + 'AstralStation.exe') and FileExists(AddBackslash(Directory) + 'unins000.exe')) then
-    InstallMode := '修复现有安装';
+  if RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallDir', Registered)
+     and SameDirectory(Directory, Registered) then
+    RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', Numeric);
+
+  Exe := AddBackslash(Directory) + 'AstralStation.exe';
+  if (PreviousVersion = '') and (Numeric = '') and not SameDirectory(Directory, PreviousDirectory)
+     and not FileExists(AddBackslash(Directory) + 'unins000.exe') then Exit;
+  InstallMode := '修复安装';
+  StrToVersion('{#FileVersion}', Current);
+  if (Pos('Alpha ', PreviousVersion) = 1) or (Numeric = 'Release') or (Numeric = '10.8') then begin
+    InstallMode := '更新';
+    Exit;
+  end;
+  { Prefer the registered number even when the executable is missing or damaged. }
+  if not StrToVersion(Numeric, Installed) then begin
+    if not GetPackedVersion(Exe, Installed) then begin
+      if (PreviousVersion <> '') and (PreviousVersion <> '{#DisplayVersion}') then
+        InstallMode := '版本未知';
+      Exit;
+    end;
+  end;
+  Comparison := ComparePackedVersion(Installed, Current);
+  if Comparison < 0 then InstallMode := '更新'
+  else if Comparison > 0 then InstallMode := '禁止降级';
 end;
 
 function InstallDescription: String;
 begin
   Result := InstallMode;
-  if PreviousVersion <> '' then Result := Result + '：' + PreviousVersion + ' → {#DisplayVersion}';
-  Result := Result + #13#10 + '只安装新增、内容有变化或需要修复的文件，相同文件保持原样。';
+  if (InstallMode = '更新') and (PreviousVersion <> '') then
+    Result := Result + '：' + PreviousVersion + ' → {#DisplayVersion}'
+  else if InstallMode = '修复安装' then Result := '修复星间驿站 {#DisplayVersion}';
 end;
 
 function InitializeSetup: Boolean;
@@ -243,7 +256,11 @@ begin
   { Never use /DIR or a framework fallback as a first-install selection. }
   WizardForm.DirEdit.Text := PreviousDirectory;
   WizardForm.DirEdit.OnChange := @DirectoryChanged;
-  WizardForm.WelcomeLabel2.Caption := InstallDescription + #13#10#13#10 + WizardForm.WelcomeLabel2.Caption;
+  if PreviousDirectory <> '' then begin
+    WizardForm.DirEdit.ReadOnly := True;
+    WizardForm.DirBrowseButton.Enabled := False;
+    WizardForm.WelcomeLabel2.Caption := InstallDescription + #13#10#13#10 + PreviousDirectory;
+  end;
 end;
 
 procedure DeinitializeSetup;
@@ -295,7 +312,13 @@ begin
   end;
   if Result then begin
     DetectInstallMode(Selected);
-    if InstallMode = '禁止降级' then begin
+    if InstallMode = '版本未知' then begin
+      MsgBox('无法确认已安装版本，请先核对安装信息。', mbError, MB_OK);
+      Result := False;
+    end else if (InstallMode = '全新安装') and FileExists(AddBackslash(Selected) + 'AstralStation.exe') then begin
+      MsgBox('目录中已有未登记的同名程序，请选择其他目录。', mbError, MB_OK);
+      Result := False;
+    end else if InstallMode = '禁止降级' then begin
       MsgBox('已安装 ' + PreviousVersion + '，不能使用旧版安装器覆盖新版。', mbError, MB_OK);
       Result := False;
     end;
@@ -308,6 +331,7 @@ var
 begin
   Result := '';
   DetectInstallMode(ExpandConstant('{app}'));
+  if InstallMode = '版本未知' then begin Result := '无法确认已安装版本。'; Exit; end;
   if InstallMode = '禁止降级' then begin Result := '检测到更新版本，已停止安装以避免降级。'; Exit; end;
   if RegQueryStringValue(HKCU,
     'Software\Microsoft\Windows\CurrentVersion\Uninstall\SnowCup1024.AstralStation',
@@ -324,55 +348,40 @@ end;
 function ChooseUninstallData: Boolean;
 var
   Form: TSetupForm;
-  Heading, Details, KeepDetails, DeleteDetails: TNewStaticText;
-  KeepRadio, DeleteRadio: TNewRadioButton;
+  DeleteBox: TNewCheckBox;
   ConfirmButton, CancelButton: TNewButton;
+  DataPath: String;
 begin
   DeleteUserData := False;
-  Form := CreateCustomForm(ScaleX(510), ScaleY(285), False, False);
+  Result := False;
+  DataPath := ExpandConstant('{localappdata}\AstralStation');
+  Form := CreateCustomForm(320, 90, False, False);
   try
-    Form.Caption := '卸载星间驿站 · 本地数据';
-    Heading := TNewStaticText.Create(Form);
-    Heading.Parent := Form;
-    Heading.SetBounds(ScaleX(20), ScaleY(16), ScaleX(470), ScaleY(26));
-    Heading.Caption := '卸载后如何处理本地数据？';
-    Heading.Font.Style := [fsBold];
-    Details := TNewStaticText.Create(Form);
-    Details.Parent := Form;
-    Details.SetBounds(ScaleX(20), ScaleY(48), ScaleX(470), ScaleY(40));
-    Details.AutoSize := False; Details.WordWrap := True;
-    Details.Caption := '默认数据目录：' + #13#10 + ExpandConstant('{localappdata}\AstralStation');
-    KeepRadio := TNewRadioButton.Create(Form);
-    KeepRadio.Parent := Form;
-    KeepRadio.SetBounds(ScaleX(20), ScaleY(98), ScaleX(470), ScaleY(24));
-    KeepRadio.Caption := '保留数据（推荐）'; KeepRadio.Checked := True;
-    KeepDetails := TNewStaticText.Create(Form);
-    KeepDetails.Parent := Form;
-    KeepDetails.SetBounds(ScaleX(40), ScaleY(125), ScaleX(450), ScaleY(28));
-    KeepDetails.Caption := '保留任务、设置、运行历史、配置备份和自定义启动脚本。';
-    DeleteRadio := TNewRadioButton.Create(Form);
-    DeleteRadio.Parent := Form;
-    DeleteRadio.SetBounds(ScaleX(20), ScaleY(160), ScaleX(470), ScaleY(24));
-    DeleteRadio.Caption := '同时删除本地数据';
-    DeleteDetails := TNewStaticText.Create(Form);
-    DeleteDetails.Parent := Form;
-    DeleteDetails.SetBounds(ScaleX(40), ScaleY(187), ScaleX(450), ScaleY(36));
-    DeleteDetails.AutoSize := False; DeleteDetails.WordWrap := True;
-    DeleteDetails.Caption := '删除上述默认目录中的全部数据，无法恢复。自定义数据目录保留，游戏与 Steam 文件不会删除。';
-    ConfirmButton := TNewButton.Create(Form);
-    ConfirmButton.Parent := Form;
-    ConfirmButton.SetBounds(ScaleX(304), ScaleY(244), ScaleX(90), ScaleY(28));
-    ConfirmButton.Caption := '继续卸载'; ConfirmButton.ModalResult := mrOk;
-    ConfirmButton.Default := True;
+    Form.Caption := '卸载星间驿站';
+    DeleteBox := TNewCheckBox.Create(Form);
+    DeleteBox.Parent := Form;
+    DeleteBox.SetBounds(ScaleX(14), ScaleY(12), Form.ClientWidth - ScaleX(28), ScaleY(22));
+    DeleteBox.Caption := '同时删除本地数据';
+    DeleteBox.Checked := False;
+    DeleteBox.Enabled := DirExists(DataPath);
+    DeleteBox.Hint := DataPath;
+    DeleteBox.ShowHint := True;
     CancelButton := TNewButton.Create(Form);
     CancelButton.Parent := Form;
-    CancelButton.SetBounds(ScaleX(402), ScaleY(244), ScaleX(88), ScaleY(28));
-    CancelButton.Caption := '取消'; CancelButton.ModalResult := mrCancel; CancelButton.Cancel := True;
-    Form.ActiveControl := KeepRadio;
+    CancelButton.SetBounds(Form.ClientWidth - ScaleX(90), ScaleY(50), ScaleX(76), ScaleY(26));
+    CancelButton.Caption := '取消';
+    CancelButton.ModalResult := mrCancel;
+    CancelButton.Cancel := True;
+    CancelButton.Default := True;
+    ConfirmButton := TNewButton.Create(Form);
+    ConfirmButton.Parent := Form;
+    ConfirmButton.SetBounds(CancelButton.Left - ScaleX(84), CancelButton.Top, ScaleX(76), CancelButton.Height);
+    ConfirmButton.Caption := '卸载';
+    ConfirmButton.ModalResult := mrOk;
+    Form.ActiveControl := CancelButton;
     Result := Form.ShowModal = mrOk;
-    if Result and DeleteRadio.Checked then begin
-      Result := MsgBox('确认永久删除默认目录中的任务、设置、历史、备份和自定义脚本？',
-        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    if Result and DeleteBox.Checked then begin
+      Result := MsgBox('永久删除下列目录中的任务、设置、历史记录、备份和脚本？' + #13#10#13#10 + DataPath, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
       DeleteUserData := Result;
     end;
   finally
