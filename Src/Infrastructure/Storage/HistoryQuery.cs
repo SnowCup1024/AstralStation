@@ -3,31 +3,33 @@ using AstralStation.Monitoring;
 
 namespace AstralStation.Launch;
 
-public sealed record HistorySnapshot(List<LaunchRecord> Records, List<string> Dates, List<string> Errors);
+public sealed record HistorySnapshot(List<LaunchRecord> Records, List<string> Dates, List<string> Errors, DateTime Earliest);
 
 public sealed class HistoryQuery(LaunchStore store)
 {
-    private readonly Dictionary<string, (string Stamp, List<LaunchRecord> Records, List<string> Errors)> dateCache = [];
+    private DateTime? earliest;
+    private DateTime lastMonth;
     private int revision = -1;
     private long monitorRevision = -1;
     private long monitorConfigRevision = -1;
     private DateTime lastDay;
-    public HistorySnapshot? Read(bool force, int revisionAtStart, IReadOnlyList<LaunchTask> tasks)
+    public HistorySnapshot? Read(DateTime month, bool force, int revisionAtStart, IReadOnlyList<LaunchTask> tasks)
     {
         long currentMonitor = File.GetLastWriteTimeUtc(store.Paths.Active).Ticks;
         long currentConfig = File.GetLastWriteTimeUtc(MonitorData.ConfigPath(store.Root)).Ticks;
-        if (!force && revision == revisionAtStart && monitorRevision == currentMonitor && monitorConfigRevision == currentConfig && lastDay == DateTime.Today) return null;
-        var result = store.HistoryDates();
-        var dates = result.Dates.Concat(MonitorData.HistoryDates(store.Root)).Distinct(StringComparer.Ordinal).Where(d => string.CompareOrdinal(d, DateTime.Today.ToString("yyyy-MM-dd")) <= 0).Order(StringComparer.Ordinal).ToList();
-        var loadErrors = result.Errors;
+        if (!force && lastMonth == month && revision == revisionAtStart && monitorRevision == currentMonitor && monitorConfigRevision == currentConfig && lastDay == DateTime.Today) return null;
+        string key = month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var loadErrors = new List<string>();
         MonitorConfig config = new();
         try { config = MonitorData.ReadConfig(store.Root); } catch (Exception ex) { loadErrors.Add("监测清单：" + ex.Message); }
         var entries = new List<LaunchRecord>();
-        foreach (string date in dates)
-        {
-            var day = ReadEntries(date, config, currentConfig); entries.AddRange(day.Records); loadErrors.AddRange(day.Errors);
-        }
-        foreach (string removed in dateCache.Keys.Except(dates).ToArray()) dateCache.Remove(removed);
+        try { entries.AddRange(store.History.Read(key, loadErrors).Values.SelectMany(day => day)); }
+        catch (Exception ex) { loadErrors.Add(key + " 启动队列：" + ex.Message); }
+        ReadMonitor(key, config, entries, loadErrors);
+        // Alpha records without a captured reset time may belong to the previous day.
+        if (month.AddMonths(1) <= DateTime.Today)
+            ReadMonitor(month.AddMonths(1).ToString("yyyy-MM"), config, entries, loadErrors, boundaryOnly: true);
+        entries.RemoveAll(r => !r.Date.StartsWith(key, StringComparison.Ordinal) || string.CompareOrdinal(r.Date, DateTime.Today.ToString("yyyy-MM-dd")) > 0);
         // Queue records may point to a shortcut. Link them through the existing queue ID
         // to the actual observed EXE, without guessing identity from a game's display name.
         foreach (var record in entries.Where(r => r.Id.StartsWith("monitor-", StringComparison.Ordinal)))
@@ -58,24 +60,43 @@ public sealed class HistoryQuery(LaunchStore store)
         monitorRevision = currentMonitor;
         monitorConfigRevision = currentConfig;
         lastDay = DateTime.Today;
-        return new(merged, available, loadErrors);
+        lastMonth = month;
+        earliest ??= FindEarliest();
+        return new(merged, available, loadErrors, earliest.Value);
     }
 
-    private (string Stamp, List<LaunchRecord> Records, List<string> Errors) ReadEntries(string date, MonitorConfig config, long configRevision)
+    private DateTime FindEarliest()
     {
-        string queue = store.FileAt($"History/{date}.json");
-        string folder = System.IO.Path.Combine(MonitorData.DirectoryAt(store.Root), "History", date);
-        var files = new[] { queue }.Concat(Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal) : []);
-        string stamp = configRevision + "|" + string.Join('|', files.Select(file => { var info = new FileInfo(file); return file + ":" + (info.Exists ? $"{info.LastWriteTimeUtc.Ticks}:{info.Length}" : "missing"); }));
-        if (dateCache.TryGetValue(date, out var cached) && cached.Stamp == stamp && cached.Errors.Count == 0)
-            return (cached.Stamp, cached.Records.Select(Clone).ToList(), cached.Errors);
-        var entries = new List<LaunchRecord>(); var errors = new List<string>();
-        try { entries.AddRange(store.Records(date)); } catch (Exception ex) { errors.Add(date + " 启动队列：" + ex.Message); }
+        var first = DateTime.Today;
+        void Include(string path, bool directories = false)
+        {
+            if (!Directory.Exists(path)) return;
+            foreach (var entry in directories ? Directory.EnumerateDirectories(path) : Directory.EnumerateFiles(path, "*.json"))
+            {
+                string name = Path.GetFileNameWithoutExtension(entry);
+                if (name.Length == 7) name += "-01";
+                if (LaunchStore.ValidDate(name))
+                {
+                    var date = DateTime.ParseExact(name, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                    if (date < first) first = date;
+                }
+            }
+        }
+        Include(store.Paths.LaunchHistory);
+        Include(store.Paths.MonitorHistory);
+        Include(Path.Combine(store.Root, "History"));
+        Include(Path.Combine(MonitorData.DirectoryAt(store.Root), "History"), true);
+        return new(first.Year, first.Month, 1);
+    }
+
+    private void ReadMonitor(string key, MonitorConfig config, List<LaunchRecord> entries, List<string> errors, bool boundaryOnly = false)
+    {
         try
         {
-            var result = MonitorData.Records(store.Root, date); errors.AddRange(result.Errors.Select(e => date + " 后台监测：" + e));
-            foreach (var record in result.Records)
+            var data = MonitorData.History(store.Root).Read(key, errors);
+            foreach (var record in data.Values.SelectMany(day => day))
             {
+                if (boundaryOnly && (record.ResetSeconds != null || record.StartedAt.LocalDateTime.Day != 1)) continue;
                 var selected = config.Games.FirstOrDefault(g => g.Id == record.Game.Id)
                     ?? config.Games.FirstOrDefault(g => string.Equals(g.Path, record.Game.Path, StringComparison.OrdinalIgnoreCase));
                 int reset = record.ResetSeconds ?? selected?.ResetSeconds ?? record.Game.ResetSeconds;
@@ -88,13 +109,6 @@ public sealed class HistoryQuery(LaunchStore store)
                 });
             }
         }
-        catch (Exception ex) { errors.Add(date + " 后台监测：" + ex.Message); }
-        dateCache[date] = (stamp, entries.Select(Clone).ToList(), errors);
-        return (stamp, entries, errors);
+        catch (Exception ex) { errors.Add(key + " 后台监测：" + ex.Message); }
     }
-    private static LaunchRecord Clone(LaunchRecord record) => new()
-    {
-        Id = record.Id, Name = record.Name, Path = record.Path, Date = record.Date, Time = record.Time, EndTime = record.EndTime,
-        Source = record.Source, Note = record.Note, ResetSeconds = record.ResetSeconds, GameKey = record.GameKey, LastObservedAt = record.LastObservedAt
-    };
 }

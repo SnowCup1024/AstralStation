@@ -17,7 +17,6 @@ public sealed class LaunchStore
     private Dictionary<string, string> state = [];
     public string? Error { get; private set; }
     public int Revision { get; private set; }
-    private readonly Dictionary<string, (long Written, long Length, bool HasRecords, string? Error)> historyIndex = [];
     public LaunchStore(string root)
     {
         Root = root;
@@ -36,7 +35,6 @@ public sealed class LaunchStore
         }
         catch (Exception ex) { Fail("数据读取失败，已停止调度。原文件不会覆盖，请检查 .bak 备份。\n" + ex.Message); }
     }
-    public string FileAt(string name) => System.IO.Path.Combine(Root, name);
     public void Fail(string error) => Error = error;
     private void Writable() { if (Error is not null) throw new InvalidOperationException(Error); }
     private static T Read<T>(string file) => JsonFile.Read<T>(file);
@@ -77,13 +75,18 @@ public sealed class LaunchStore
         Activities.Add(new(now, text)); Activities.RemoveAll(a => a.Time < now.AddDays(-1));
     }
     public static bool ValidDate(string value) => DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
-    public List<LaunchRecord> Records(string date)
+    internal List<LaunchRecord> LegacyRecords(string date)
     {
         if (!ValidDate(date)) throw new InvalidDataException("无效的日历日期。");
-        string file = FileAt($"History/{date}.json");
+        string file = Path.Combine(Root, "History", date + ".json");
         if (!File.Exists(file)) return [];
         var node = Read<JsonObject>(file);
         var result = node["Entries"]?.Deserialize<List<LaunchRecord>>(Json) ?? throw new InvalidDataException("缺少历史记录。");
+        return result;
+    }
+
+    private static void ValidateDay(string date, List<LaunchRecord> result)
+    {
         var ids = new HashSet<string>();
         foreach (var record in result)
         {
@@ -93,44 +96,23 @@ public sealed class LaunchStore
             if (!string.IsNullOrEmpty(record.EndTime) && !DateTime.TryParseExact(record.EndTime, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) throw new InvalidDataException("退出时间无效。");
             record.Date = date;
         }
-        return result;
     }
-    public (List<string> Dates, List<string> Errors) HistoryDates()
-    {
-        var dates = new List<string>(); var errors = new List<string>(); string folder = FileAt("History");
-        if (!Directory.Exists(folder)) return (dates, errors);
-        var seen = new HashSet<string>();
-        foreach (var file in Directory.EnumerateFiles(folder, "*.json"))
-        {
-            var date = System.IO.Path.GetFileNameWithoutExtension(file);
-            if (!ValidDate(date)) continue;
-            seen.Add(date);
-            try
-            {
-                var info = new FileInfo(file);
-                if (!historyIndex.TryGetValue(date, out var item) || item.Error is not null || item.Written != info.LastWriteTimeUtc.Ticks || item.Length != info.Length)
-                {
-                    bool hasRecords = false; string? error = null;
-                    try { hasRecords = Records(date).Count > 0; } catch (Exception ex) { error = ex.Message; }
-                    historyIndex[date] = item = (info.LastWriteTimeUtc.Ticks, info.Length, hasRecords, error);
-                }
-                if (item.Error is not null) errors.Add(date + "：" + item.Error);
-                else if (item.HasRecords) dates.Add(date);
-            }
-            catch (Exception ex) { errors.Add(date + "：" + ex.Message); }
-        }
-        foreach (var date in historyIndex.Keys.Where(date => !seen.Contains(date)).ToArray()) historyIndex.Remove(date);
-        dates.Sort(StringComparer.Ordinal); return (dates, errors);
-    }
+
+    internal MonthlyHistory<LaunchRecord> History => new(Paths.LaunchHistory, LegacyRecords, ValidateDay);
+
     public string RecordLaunch(LaunchTask task, DateTime launchedAt)
     {
-        Writable(); string date = task.Cycle(launchedAt); var records = Records(date); string id = Guid.NewGuid().ToString();
+        Writable(); string date = task.Cycle(launchedAt); var month = History.Read(date[..7]);
+        if (!month.TryGetValue(date, out var records)) month[date] = records = [];
+        string id = Guid.NewGuid().ToString();
         records.Add(new() { Id = id, Name = task.Name, Path = task.Path, Time = launchedAt.ToString("yyyy-MM-dd HH:mm:ss"), ResetSeconds = task.ResetSeconds });
-        JsonFile.Write(FileAt($"History/{date}.json"), new { Entries = records }); Revision++; return id;
+        History.Save(date[..7], month); Revision++; return id;
     }
     public void Finish(string date, string id, DateTime ended)
     {
-        Writable(); var records = Records(date); var record = records.FirstOrDefault(r => r.Id == id) ?? throw new InvalidDataException("找不到待补写退出时间的记录。");
-        record.EndTime = ended.ToString("yyyy-MM-dd HH:mm:ss"); JsonFile.Write(FileAt($"History/{date}.json"), new { Entries = records }); Revision++;
+        Writable(); var month = History.Read(date[..7]);
+        if (!month.TryGetValue(date, out var records)) month[date] = records = [];
+        var record = records.FirstOrDefault(r => r.Id == id) ?? throw new InvalidDataException("找不到待补写退出时间的记录。");
+        record.EndTime = ended.ToString("yyyy-MM-dd HH:mm:ss"); History.Save(date[..7], month); Revision++;
     }
 }

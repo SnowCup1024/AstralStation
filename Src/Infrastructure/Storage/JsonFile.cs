@@ -23,7 +23,7 @@ internal static class JsonFile
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            { var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Options); stream.Write(bytes); stream.Flush(true); }
+            { var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Options); if (bytes.Length > 16 * 1024 * 1024) throw new InvalidDataException("JSON 数据文件过大。"); stream.Write(bytes); stream.Flush(true); }
             if (File.Exists(file)) File.Replace(temporary, file, backup ? file + ".bak" : null); else File.Move(temporary, file);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }

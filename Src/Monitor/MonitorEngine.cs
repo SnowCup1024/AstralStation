@@ -33,9 +33,9 @@ internal sealed class MonitorEngine(string root)
                         active = File.Exists(activeFile) ? MonitorData.Read<List<MonitorRecord>>(activeFile) : [];
                         foreach (var record in active.ToArray())
                         {
-                            record.Game.Validate(); string file = MonitorData.RecordPath(root, record);
+                            record.Game.Validate();
                             // Finish may have committed just before a crash interrupted the active checkpoint.
-                            if (File.Exists(file) && MonitorData.Read<MonitorRecord>(file).EndedAt is not null) active.Remove(record);
+                            if (MonitorData.Finished(root, record)) active.Remove(record);
                         }
                         loaded = true;
                     }
@@ -112,7 +112,7 @@ internal sealed class MonitorEngine(string root)
         {
             if (existing.Contains(pair.Key)) continue;
             var record = new MonitorRecord { Game = pair.Value, ProcessId = pair.Key.Pid, CreatedUtcTicks = pair.Key.Created, StartedAt = now, LastSeenAt = now, ResetSeconds = pair.Value.ResetSeconds };
-            MonitorData.Atomic(MonitorData.RecordPath(root, record), record); active.Add(record); changed = true;
+            MonitorData.SaveRecord(root, record); active.Add(record); changed = true;
         }
         recovered = true;
         if (changed || (active.Count > 0 && now - checkpoint >= TimeSpan.FromSeconds(30))) Checkpoint();
@@ -122,7 +122,7 @@ internal sealed class MonitorEngine(string root)
     private void Finish(MonitorRecord record, DateTimeOffset end, string reason)
     {
         record.EndedAt = end; record.EndReason = reason;
-        MonitorData.Atomic(MonitorData.RecordPath(root, record), record); active.Remove(record);
+        MonitorData.SaveRecord(root, record); active.Remove(record);
     }
     private void Checkpoint() { MonitorData.Atomic(activeFile, active); checkpoint = DateTimeOffset.Now; }
     [DllImport("kernel32.dll", SetLastError = true)] private static extern nint OpenProcess(uint access, bool inherit, int pid);

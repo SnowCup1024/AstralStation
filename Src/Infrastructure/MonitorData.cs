@@ -32,32 +32,53 @@ public static class MonitorData
         var local = time.LocalDateTime;
         return (local.TimeOfDay.TotalSeconds < reset ? local.Date.AddDays(-1) : local.Date).ToString("yyyy-MM-dd");
     }
-    public static List<string> HistoryDates(string root)
+    internal static MonthlyHistory<MonitorRecord> History(string root) =>
+        new(new DataPaths(root).MonitorHistory, day => LegacyRecords(root, day), ValidateDay);
+
+    private static List<MonitorRecord> LegacyRecords(string root, string date)
     {
-        string folder = System.IO.Path.Combine(DirectoryAt(root), "History");
+        string folder = Path.Combine(DirectoryAt(root), "History", date);
         if (!Directory.Exists(folder)) return [];
-        return Directory.EnumerateDirectories(folder).Select(System.IO.Path.GetFileName)
-            .Where(name => DateTime.TryParseExact(name, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
-            .Select(name => name!).Order(StringComparer.Ordinal).ToList();
-    }
-    public static (List<MonitorRecord> Records, List<string> Errors) Records(string root, string date)
-    {
-        if (!DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)) throw new InvalidDataException("无效的监测记录日期。");
-        var records = new List<MonitorRecord>(); var errors = new List<string>();
-        string folder = System.IO.Path.Combine(DirectoryAt(root), "History", date);
-        if (!Directory.Exists(folder)) return (records, errors);
+        var records = new List<MonitorRecord>();
         foreach (string file in Directory.EnumerateFiles(folder, "*.json"))
         {
-            try
-            {
-                var record = Read<MonitorRecord>(file); record.Game.Validate();
-                if (!string.Equals(RecordPath(root, record), System.IO.Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)
-                    || record.Game.Path.Length == 0 || record.ResetSeconds is < 0 or > 86399 || record.ProcessId <= 0 || record.CreatedUtcTicks <= 0 || record.EndReason is null || record.StartedAt == default || record.LastSeenAt < record.StartedAt || record.EndedAt < record.StartedAt)
-                    throw new InvalidDataException("记录身份、日期或起止时间无效。");
-                records.Add(record);
-            }
-            catch (Exception ex) { errors.Add(System.IO.Path.GetFileName(file) + "：" + ex.Message); }
+            var record = Read<MonitorRecord>(file);
+            if (!string.Equals(RecordPath(root, record), file, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"监测记录路径无效：{file}");
+            records.Add(record);
         }
-        return (records.OrderBy(r => r.StartedAt).ToList(), errors);
+        return records;
+    }
+
+    private static void ValidateDay(string day, List<MonitorRecord> records)
+    {
+        var ids = new HashSet<string>();
+        foreach (var record in records)
+        {
+            record.Game.Validate();
+            if (!Guid.TryParseExact(record.Id, "N", out _) || !ids.Add(record.Id)
+                || Cycle(record.StartedAt, record.ResetSeconds ?? 0) != day
+                || record.Game.Path.Length == 0 || record.ProcessId <= 0 || record.CreatedUtcTicks <= 0
+                || record.EndReason is null || record.StartedAt == default || record.LastSeenAt < record.StartedAt
+                || record.EndedAt < record.StartedAt)
+                throw new InvalidDataException("监测记录身份、日期或起止时间无效。");
+        }
+    }
+
+    public static bool Finished(string root, MonitorRecord record)
+    {
+        string day = Cycle(record.StartedAt, record.ResetSeconds ?? 0);
+        return History(root).Read(day[..7]).GetValueOrDefault(day)?.Any(r => r.Id == record.Id && r.EndedAt != null) == true;
+    }
+
+    public static void SaveRecord(string root, MonitorRecord record)
+    {
+        string day = Cycle(record.StartedAt, record.ResetSeconds ?? 0);
+        var history = History(root);
+        var month = history.Read(day[..7]);
+        if (!month.TryGetValue(day, out var records)) month[day] = records = [];
+        records.RemoveAll(r => r.Id == record.Id);
+        records.Add(record);
+        history.Save(day[..7], month);
     }
 }

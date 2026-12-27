@@ -19,6 +19,7 @@ public sealed partial class HistoryView : UserControl
     private List<string> available = [], loadErrors = [];
     private List<LaunchRecord> merged = [];
     private bool interacting;
+    private DateTime earliest;
 
     public HistoryView(LaunchSession session, Dialogs dialogs)
     {
@@ -54,7 +55,6 @@ public sealed partial class HistoryView : UserControl
     private void RenderMonth()
     {
         monthTitle.Text = month.ToString("yyyy年M月");
-        var earliest = available.Count > 0 ? DateTime.ParseExact(available[0][..7] + "-01", "yyyy-MM-dd", null) : new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         previous.IsEnabled = month > earliest;
         next.IsEnabled = month < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         calendar.Children.Clear(); calendar.RowDefinitions.Clear();
@@ -66,7 +66,6 @@ public sealed partial class HistoryView : UserControl
         for (int day = 1; day <= days; day++)
         {
             string key = month.AddDays(day - 1).ToString("yyyy-MM-dd");
-            // HistoryDates returns dates sorted with the same ordinal comparer.
             bool hasRecord = available.BinarySearch(key, StringComparer.Ordinal) >= 0;
             var button = new ToggleButton { Tag = key, IsChecked = key == selected, Content = day.ToString(), Padding = new(0), Width = 36, Height = 36, MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsEnabled = hasRecord || key == DateTime.Today.ToString("yyyy-MM-dd"), CornerRadius = new(18), BorderThickness = new(hasRecord ? 1.5 : 0) };
             button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -93,9 +92,13 @@ public sealed partial class HistoryView : UserControl
         if (interacting) return;
         try
         {
-            var snapshot = await model.RefreshAsync(force);
+            var requested = month;
+            var snapshot = await model.RefreshAsync(requested, force);
+            if (requested != month) { RefreshIfNeeded(true); return; }
             if (snapshot is null) return;
+            earliest = snapshot.Earliest;
             available = snapshot.Dates;
+            selected ??= available.LastOrDefault();
             merged = snapshot.Records;
             loadErrors = snapshot.Errors;
             RenderMonth(); RenderRecords();
@@ -105,10 +108,9 @@ public sealed partial class HistoryView : UserControl
     private void MoveMonth(int direction)
     {
         month = month.AddMonths(direction);
-        selected = month.Year == DateTime.Today.Year && month.Month == DateTime.Today.Month
-            ? DateTime.Today.ToString("yyyy-MM-dd")
-            : available.LastOrDefault(d => d.StartsWith(month.ToString("yyyy-MM")));
-        RenderMonth(); RenderRecords();
+        selected = month == new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1) ? DateTime.Today.ToString("yyyy-MM-dd") : null;
+        previous.IsEnabled = next.IsEnabled = false;
+        RefreshIfNeeded(true);
     }
     private void RenderRecords()
     {
