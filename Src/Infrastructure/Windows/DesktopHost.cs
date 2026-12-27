@@ -56,7 +56,7 @@ public sealed class DesktopHost : IDisposable
             {
                 using var process = Process.GetProcessById((int)pid);
                 string? path = process.MainModule?.FileName;
-                if (path is not null && CompareVersions(FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).ProductVersion,
+                if (path is not null && ProductVersion.Compare(FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).ProductVersion,
                     FileVersionInfo.GetVersionInfo(path).ProductVersion) > 0)
                 {
                     // Earlier releases understand normal close; never terminate them forcibly.
@@ -70,20 +70,6 @@ public sealed class DesktopHost : IDisposable
             return false;
         }, 0);
         return waiting;
-    }
-    internal static int CompareVersions(string? left, string? right)
-    {
-        static (Version Core, int Alpha)? Parse(string? value)
-        {
-            var parts = value?.Split('+')[0].Split('-', 2);
-            if (parts is null || !Version.TryParse(parts[0], out var core)) return null;
-            if (parts.Length == 1) return (core, int.MaxValue);
-            return parts[1].StartsWith("alpha.") && int.TryParse(parts[1][6..], out int alpha) ? (core, alpha) : null;
-        }
-        var a = Parse(left); var b = Parse(right);
-        if (a is null || b is null) return 0;
-        int result = a.Value.Core.CompareTo(b.Value.Core);
-        return result != 0 ? result : a.Value.Alpha.CompareTo(b.Value.Alpha);
     }
     public void SetTray(bool enabled)
     {

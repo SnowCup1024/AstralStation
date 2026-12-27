@@ -67,7 +67,7 @@ public sealed partial class MonitorClient(string root)
         string version = FileVersionInfo.GetVersionInfo(Executable).ProductVersion ?? "";
         if (status is not null)
         {
-            if (DesktopHost.CompareVersions(status.Version, version) >= 0) return;
+            if (ProductVersion.Compare(status.Version, version) >= 0) return;
             await StopCore();
         }
         using var process = Process.Start(new ProcessStartInfo(Executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, ArgumentList = { "--data-dir", root } });

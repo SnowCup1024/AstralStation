@@ -27,7 +27,7 @@ public sealed class LoginStartup(string root)
     private static bool HasNewerLoginTarget(string command)
     {
         string? target = RegisteredLoginTarget(command);
-        return target is not null && File.Exists(target) && CompareVersions(FileVersionInfo.GetVersionInfo(target).ProductVersion,
+        return target is not null && File.Exists(target) && ProductVersion.Compare(FileVersionInfo.GetVersionInfo(target).ProductVersion,
             typeof(DesktopHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion) > 0;
     }
     public bool LoginEnabled
