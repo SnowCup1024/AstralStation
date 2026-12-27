@@ -27,9 +27,6 @@ public sealed partial class MonitorClient
                     if (automatic) return false;
                     throw new InvalidOperationException("请先完成国服配置，并在 Steam 游戏属性中保存启动选项。");
                 }
-                previous = ReadConfig();
-                if (automatic && !ShouldEnableSteamLink(previous)) return false;
-                next = JsonSerializer.Deserialize<MonitorConfig>(JsonSerializer.Serialize(previous))!;
                 var runtime = SteamRuntime.Read(SteamConfigPath);
                 next.Games.RemoveAll(g => g.FromQueue && g.Path.Length == 0 && g.ProcessName.Equals("Endfield", StringComparison.OrdinalIgnoreCase));
                 var game = next.Games.FirstOrDefault(g => string.Equals(g.Path, runtime.GamePath, StringComparison.OrdinalIgnoreCase));

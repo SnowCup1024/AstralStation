@@ -11,8 +11,15 @@ public sealed partial class MonitorClient
 {
     public Task<List<LaunchTask>> FindRecommendations(CancellationToken token = default)
         => Task.Run(() => Recommendations.Detect(token, monitoring: true, steamConfig: SteamConfigPath), token);
-    public void SyncRecommendations(List<LaunchTask> recommendations) => SyncQueue(QueueTasks(), recommendations);
-    public void SyncQueue(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations = null)
+    public Task SyncRecommendations(List<LaunchTask> recommendations) => SyncQueue(QueueTasks(), recommendations);
+    public async Task SyncQueue(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations = null)
+    {
+        await lifecycle.WaitAsync();
+        try { SyncCore(tasks, recommendations); }
+        finally { lifecycle.Release(); }
+    }
+
+    private void SyncCore(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations)
     {
         bool first = !File.Exists(MonitorData.ConfigPath(root));
         var config = MonitorData.ReadConfig(root);

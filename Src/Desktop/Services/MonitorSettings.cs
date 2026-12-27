@@ -31,7 +31,7 @@ public sealed class MonitorSettings : UserControl
         recommend.Click += async (_, _) => await Guard(Recommend);
         check.Click += async (_, _) => await Guard(async () =>
         {
-            client.SyncRecommendations(await client.FindRecommendations());
+            await client.SyncRecommendations(await client.FindRecommendations());
             client.RegisterLogin(); await client.EnsureStarted();
         });
         enabled.Toggled += async (_, _) => { if (!syncing) await Guard(() => client.SetEnabled(enabled.IsOn)); };
@@ -86,7 +86,7 @@ public sealed class MonitorSettings : UserControl
                 remove.Click += async (_, _) => await Guard(async () =>
                 {
                     if (!await dialogs.Confirm("移除监测", game.Path + "\n停止此项监测，保留历史记录和正在运行的游戏。")) return;
-                    model.Remove(game);
+                    await model.Remove(game);
                 });
                 if (!game.FromQueue) { buttons.Children.Add(edit); buttons.Children.Add(remove); }
                 row.Children.Add(buttons); Grid.SetColumn(buttons, 2);
@@ -147,7 +147,7 @@ public sealed class MonitorSettings : UserControl
             catch (Exception ex) { accepted = null; error.Text = ex.Message; e.Cancel = true; }
         };
         if (await dialogs.Show(dialog) != ContentDialogResult.Primary || accepted is null) return;
-        model.Save(old, accepted);
+        await model.Save(old, accepted);
     }
     private async Task Recommend()
     {
@@ -177,6 +177,6 @@ public sealed class MonitorSettings : UserControl
         var work = Detect();
         dialog.Closing += async (_, args) => { cancellation.Cancel(); var deferral = args.GetDeferral(); try { await work; } finally { deferral.Complete(); } };
         if (await dialogs.Show(dialog) != ContentDialogResult.Primary) return;
-        model.Add(list.SelectedItems.Cast<ListViewItem>().Select(i => (MonitorGame)i.Tag));
+        await model.Add(list.SelectedItems.Cast<ListViewItem>().Select(i => (MonitorGame)i.Tag));
     }
 }

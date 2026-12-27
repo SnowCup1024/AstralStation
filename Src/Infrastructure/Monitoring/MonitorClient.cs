@@ -9,7 +9,20 @@ namespace AstralStation.Services;
 
 public sealed partial class MonitorClient(string root)
 {
-    private readonly SemaphoreSlim lifecycle = new(1, 1);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new();
+    private readonly SemaphoreSlim lifecycle = Gates.GetOrAdd(MonitorData.Identity(root), _ => new(1, 1));
+
+    public async Task UpdateConfig(Action<MonitorConfig> change)
+    {
+        await lifecycle.WaitAsync();
+        try
+        {
+            var config = ReadConfig();
+            change(config);
+            MonitorData.SaveConfig(root, config);
+        }
+        finally { lifecycle.Release(); }
+    }
     public string SteamConfigPath
     {
         get
@@ -81,23 +94,28 @@ public sealed partial class MonitorClient(string root)
     }
     public async Task SetEnabled(bool enabled)
     {
-        var config = MonitorData.ReadConfig(root);
-        if (enabled && !Installation.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用持续后台监测。");
-        bool previous = config.Enabled;
-        using var registry = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        string? previousCommand = registry.GetValue(Identity) as string;
-        config.Enabled = enabled; MonitorData.SaveConfig(root, config);
+        await lifecycle.WaitAsync();
         try
         {
-            if (enabled) { RegisterLogin(); await EnsureStarted(); }
-            else { registry.DeleteValue(Identity, false); await Stop(); }
+            var config = MonitorData.ReadConfig(root);
+            if (enabled && !Installation.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用持续后台监测。");
+            bool previous = config.Enabled;
+            using var registry = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            string? previousCommand = registry.GetValue(Identity) as string;
+            config.Enabled = enabled; MonitorData.SaveConfig(root, config);
+            try
+            {
+                if (enabled) { RegisterLogin(); await StartCore(); }
+                else { registry.DeleteValue(Identity, false); await StopCore(); }
+            }
+            catch
+            {
+                var restore = MonitorData.ReadConfig(root); restore.Enabled = previous; MonitorData.SaveConfig(root, restore);
+                if (previousCommand is null) registry.DeleteValue(Identity, false); else registry.SetValue(Identity, previousCommand);
+                throw;
+            }
         }
-        catch
-        {
-            var restore = MonitorData.ReadConfig(root); restore.Enabled = previous; MonitorData.SaveConfig(root, restore);
-            if (previousCommand is null) registry.DeleteValue(Identity, false); else registry.SetValue(Identity, previousCommand);
-            throw;
-        }
+        finally { lifecycle.Release(); }
     }
     public void RegisterLogin()
     {

@@ -17,7 +17,7 @@ public static class MonitorData
         var result = File.Exists(ConfigPath(root)) ? Read<MonitorConfig>(ConfigPath(root)) : new();
         result.Validate(); return result;
     }
-    public static void SaveConfig(string root, MonitorConfig config) { config.Validate(); Atomic(ConfigPath(root), config); }
+    internal static void SaveConfig(string root, MonitorConfig config) { config.Validate(); Atomic(ConfigPath(root), config); }
     public static T Read<T>(string file) => JsonFile.Read<T>(file);
     public static void Atomic(string file, object value) => JsonFile.Write(file, value);
     public static string RecordPath(string root, MonitorRecord record)

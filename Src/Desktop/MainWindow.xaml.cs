@@ -106,7 +106,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (session.Store.Error is null) monitor.SyncQueue(session.Store.Tasks);
+            if (session.Store.Error is null) await monitor.SyncQueue(session.Store.Tasks);
             monitor.RegisterLogin(); await monitor.EnsureStarted();
         }
         catch (Exception ex) { await dialogs.Error("今日队列的进程监测同步失败：" + ex.Message); }
@@ -117,7 +117,7 @@ public sealed partial class MainWindow : Window
         {
             var found = await monitor.FindRecommendations(recommendationScan.Token);
             if (closed || session.Store.Error is not null) return;
-            monitor.SyncQueue(session.Store.Tasks, found);
+            await monitor.SyncQueue(session.Store.Tasks, found);
             monitor.RegisterLogin(); await monitor.EnsureStarted();
         }
         catch (OperationCanceledException) when (closed) { }
