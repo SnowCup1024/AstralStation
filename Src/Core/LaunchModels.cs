@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace AstralStation.Launch;
 
@@ -22,6 +23,14 @@ public sealed class LaunchTask
     }
     public string Cycle(DateTime time) => Cycle(time, ResetSeconds);
     public static string Cycle(DateTime time, int reset) => (time.TimeOfDay.TotalSeconds < reset ? time.Date.AddDays(-1) : time.Date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public static LaunchTask? MatchQueue(IEnumerable<LaunchTask> tasks, string path, string name, IEnumerable<string> processes)
+    {
+        var exact = tasks.FirstOrDefault(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null) return exact;
+        var matches = tasks.Where(t => t.ProcessNames.Intersect(processes, StringComparer.OrdinalIgnoreCase).Any()).ToArray();
+        return matches.FirstOrDefault(t => t.Name == name) ?? (matches.Length == 1 ? matches[0] : null);
+    }
+
     public void Validate()
     {
         if (Id is null || Name is null || Path is null || ProcessNames is null || Arguments is null || WorkingDirectory is null) throw new InvalidDataException("任务字段不能为空。");
@@ -32,4 +41,34 @@ public sealed class LaunchTask
         if (ProcessNames.Any(p => p is null)) throw new InvalidDataException("进程名称无效。");
         ProcessNames = ProcessNames.Select(Normalize).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+}
+
+public sealed class LaunchSettings
+{
+    public string Theme { get; set; } = "Default";
+    public bool AutoClose { get; set; }
+    public bool Tray { get; set; }
+    public bool CloseToTray { get; set; }
+    public LaunchSettings Clone() => (LaunchSettings)MemberwiseClone();
+}
+
+public sealed class LaunchRecord
+{
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Time { get; set; } = "";
+    public string Id { get; set; } = "";
+    public string EndTime { get; set; } = "";
+    public int? ResetSeconds { get; set; }
+    [JsonIgnore] public string Date { get; set; } = "";
+    [JsonIgnore] public string Source { get; set; } = "启动队列";
+    [JsonIgnore] public string Note { get; set; } = "";
+    [JsonIgnore] public string GameKey { get; set; } = "";
+    [JsonIgnore] public DateTime? LastObservedAt { get; set; }
+    [JsonIgnore] public TimeSpan? ObservedDuration { get; set; }
+}
+
+public sealed record Activity(DateTime Time, string Message)
+{
+    public override string ToString() => $"{Time:MM-dd HH:mm:ss}  {Message}";
 }

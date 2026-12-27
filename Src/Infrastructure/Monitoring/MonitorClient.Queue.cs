@@ -30,7 +30,7 @@ public sealed partial class MonitorClient
             if (config.ExcludedRecommendationPaths.Contains(task.Path, StringComparer.OrdinalIgnoreCase)
                 || next.Any(g => string.Equals(g.Path, task.Path, StringComparison.OrdinalIgnoreCase))) continue;
             var previous = config.Games.FirstOrDefault(g => g.FromQueue && string.Equals(g.Path, task.Path, StringComparison.OrdinalIgnoreCase));
-            int reset = MatchQueue(tasks, task.Path, task.Name, task.ProcessNames)?.ResetSeconds ?? task.ResetSeconds;
+            int reset = LaunchTask.MatchQueue(tasks, task.Path, task.Name, task.ProcessNames)?.ResetSeconds ?? task.ResetSeconds;
             next.Add(RecommendedGame(task, reset, previous?.Id));
         }
         var synchronized = new HashSet<string>();
@@ -74,13 +74,6 @@ public sealed partial class MonitorClient
     public static void IncludeRecommendation(MonitorConfig config, string path)
         => config.ExcludedRecommendationPaths.RemoveAll(excluded => string.Equals(excluded, path, StringComparison.OrdinalIgnoreCase));
     private List<LaunchTask> QueueTasks() => File.Exists(new Storage.DataPaths(root).Tasks) ? LaunchStore.ReadTasks(new Storage.DataPaths(root).Tasks) : [];
-    internal static LaunchTask? MatchQueue(IEnumerable<LaunchTask> tasks, string path, string name, IEnumerable<string> processes)
-    {
-        var exact = tasks.FirstOrDefault(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase));
-        if (exact is not null) return exact;
-        var matches = tasks.Where(t => t.ProcessNames.Intersect(processes, StringComparer.OrdinalIgnoreCase).Any()).ToArray();
-        return matches.FirstOrDefault(t => t.Name == name) ?? (matches.Length == 1 ? matches[0] : null);
-    }
-    public int RecommendedReset(LaunchTask recommendation) => MatchQueue(QueueTasks(), recommendation.Path, recommendation.Name, recommendation.ProcessNames)?.ResetSeconds ?? recommendation.ResetSeconds;
-    public int? QueueReset(MonitorGame game) => MatchQueue(QueueTasks(), game.Path, game.Name, [game.ProcessName])?.ResetSeconds;
+    public int RecommendedReset(LaunchTask recommendation) => LaunchTask.MatchQueue(QueueTasks(), recommendation.Path, recommendation.Name, recommendation.ProcessNames)?.ResetSeconds ?? recommendation.ResetSeconds;
+    public int? QueueReset(MonitorGame game) => LaunchTask.MatchQueue(QueueTasks(), game.Path, game.Name, [game.ProcessName])?.ResetSeconds;
 }

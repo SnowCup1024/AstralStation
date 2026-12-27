@@ -29,9 +29,9 @@ public static class MonitorData
     public static string Cycle(DateTimeOffset time, int reset)
     {
         if (reset is < 0 or > 86399) throw new InvalidDataException("每日重置时间无效。");
-        var local = time.LocalDateTime;
-        return (local.TimeOfDay.TotalSeconds < reset ? local.Date.AddDays(-1) : local.Date).ToString("yyyy-MM-dd");
+        return Launch.LaunchTask.Cycle(time.LocalDateTime, reset);
     }
+
     internal static MonthlyHistory<MonitorRecord> History(string root) =>
         new(new DataPaths(root).MonitorHistory, day => LegacyRecords(root, day), ValidateDay);
 

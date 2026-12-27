@@ -1,4 +1,3 @@
-using AstralStation.Services;
 using AstralStation.Monitoring;
 
 namespace AstralStation.Launch;
@@ -34,7 +33,7 @@ public sealed class HistoryQuery(LaunchStore store)
         // to the actual observed EXE, without guessing identity from a game's display name.
         foreach (var record in entries.Where(r => r.Id.StartsWith("monitor-", StringComparison.Ordinal)))
         {
-            var task = MonitorClient.MatchQueue(tasks, record.Path, record.Name, [System.IO.Path.GetFileNameWithoutExtension(record.Path)]);
+            var task = LaunchTask.MatchQueue(tasks, record.Path, record.Name, [System.IO.Path.GetFileNameWithoutExtension(record.Path)]);
             if (task is not null) record.GameKey = "queue:" + task.Id;
         }
         var queuePaths = entries.Where(e => e.GameKey.StartsWith("queue:", StringComparison.Ordinal))
