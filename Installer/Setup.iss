@@ -56,12 +56,12 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 #include FileListPath
 
 [Registry]
-Root: HKCU; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "InstallVersion"; ValueData: "{#FileVersion}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "InstallVersion"; ValueData: "{#FileVersion}"; Flags: uninsdeletevalue
 
 [Icons]
-Name: "{userprograms}\星间驿站\星间驿站"; Filename: "{app}\AstralStation.exe"
-Name: "{userprograms}\星间驿站\卸载星间驿站"; Filename: "{uninstallexe}"
+Name: "{autoprograms}\星间驿站\星间驿站"; Filename: "{app}\AstralStation.exe"
+Name: "{autoprograms}\星间驿站\卸载星间驿站"; Filename: "{uninstallexe}"
 
 [Code]
 var
@@ -110,6 +110,54 @@ function WaitForSingleObject(Handle: THandle; Milliseconds: Cardinal): Cardinal;
 function CloseHandle(Handle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
 
+function GetShellWindow: HWND;
+  external 'GetShellWindow@user32.dll stdcall';
+function CurrentProcessHandle: THandle;
+  external 'GetCurrentProcess@kernel32.dll stdcall';
+function OpenProcessToken(Process: THandle; Access: Cardinal; var Token: THandle): BOOL;
+  external 'OpenProcessToken@advapi32.dll stdcall';
+function ReadProfile(Token: THandle; Buffer: String; var Size: Cardinal): BOOL;
+  external 'GetUserProfileDirectoryW@userenv.dll stdcall';
+
+function ProfileFor(Process: THandle): String;
+var
+  Token: THandle;
+  Size: Cardinal;
+begin
+  Result := '';
+  if not OpenProcessToken(Process, $0008, Token) then Exit;
+  try
+    Size := 32768;
+    SetLength(Result, Size);
+    if ReadProfile(Token, Result, Size) then begin
+      if Size < 2 then begin Result := ''; Exit; end;
+      if Result[Size] = #0 then Size := Size - 1;
+      SetLength(Result, Size);
+    end else Result := '';
+  finally
+    CloseHandle(Token);
+  end;
+end;
+
+{ Elevation can use another account. Never offer its data for deletion. }
+function SameDesktopUser: Boolean;
+var
+  ProcessId: Cardinal;
+  Process: THandle;
+  Profile: String;
+begin
+  Result := False;
+  if GetWindowThreadProcessId(GetShellWindow, ProcessId) = 0 then Exit;
+  Process := OpenProcess($1000, False, ProcessId);
+  if Process = 0 then Exit;
+  try
+    Profile := ProfileFor(Process);
+    Result := (Profile <> '') and (CompareText(Profile, ProfileFor(CurrentProcessHandle)) = 0);
+  finally
+    CloseHandle(Process);
+  end;
+end;
+
 function RequestWindowExit(Window: HWND; Param: NativeInt): BOOL;
 var
   ProcessId, Size: Cardinal;
@@ -142,7 +190,7 @@ end;
 function PrepareApplication(Uninstalling: Boolean): String;
 var
   I, Code: Integer;
-  Command: String;
+  Command, Arguments: String;
 begin
   Result := '';
   if CheckForMutexes('Local\AstralStation.SteamLaunch.4732690') then begin
@@ -173,7 +221,9 @@ begin
       Result := '主程序已更改，请先运行安装包修复后再卸载。';
       Exit;
     end;
-    if not Exec(Command, '--installer-uninstall', ExpandConstant('{app}'), SW_HIDE,
+    if SameDesktopUser then Arguments := '--installer-uninstall'
+    else Arguments := '--installer-prepare';
+    if not Exec(Command, Arguments, ExpandConstant('{app}'), SW_HIDE,
       ewWaitUntilTerminated, Code) or (Code <> 0) then Result := '后台尚未安全退出，请稍后重试。';
   end else if PreviousDirectory <> '' then begin
     if not FileExists(ExpandConstant('{tmp}\Prepare.exe')) then ExtractTemporaryFile('Prepare.exe');
@@ -191,7 +241,7 @@ begin
   { The standard AppId registration also covers a missing executable needing repair. }
   if RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered) then
     if DirExists(Registered) then begin Result := Registered; Exit; end;
-  if RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallDir', Result) then
+  if RegQueryStringValue(HKA, 'Software\AstralStation', 'InstallDir', Result) then
     if not FileExists(AddBackslash(Result) + 'AstralStation.exe') and
       not FileExists(AddBackslash(Result) + 'unins000.exe') then Result := '';
 end;
@@ -214,11 +264,13 @@ begin
   if RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered)
      and SameDirectory(Directory, Registered) then
     RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'DisplayVersion', PreviousVersion);
-  if RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallDir', Registered)
+  if RegQueryStringValue(HKA, 'Software\AstralStation', 'InstallDir', Registered)
      and SameDirectory(Directory, Registered) then
-    RegQueryStringValue(HKCU, 'Software\AstralStation', 'InstallVersion', Numeric);
+    RegQueryStringValue(HKA, 'Software\AstralStation', 'InstallVersion', Numeric);
 
   Exe := AddBackslash(Directory) + 'AstralStation.exe';
+  if (PreviousVersion = '') and ((Numeric = 'Release') or (Numeric = '10.8')) then
+    PreviousVersion := 'Alpha ' + Numeric;
   if (PreviousVersion = '') and (Numeric = '') and not SameDirectory(Directory, PreviousDirectory)
      and not FileExists(AddBackslash(Directory) + 'unins000.exe') then Exit;
   InstallMode := '修复安装';
@@ -365,7 +417,7 @@ begin
   DetectInstallMode(ExpandConstant('{app}'));
   if InstallMode = '版本未知' then begin Result := '无法确认已安装版本。'; Exit; end;
   if InstallMode = '禁止降级' then begin Result := '检测到更新版本，已停止安装以避免降级。'; Exit; end;
-  if RegQueryStringValue(HKCU,
+  if SameDesktopUser and RegQueryStringValue(HKCU,
     'Software\Microsoft\Windows\CurrentVersion\Uninstall\SnowCup1024.AstralStation',
     'InstallLocation', LegacyDirectory) and
     FileExists(AddBackslash(LegacyDirectory) + 'current\AstralStation.exe') then begin
@@ -433,7 +485,7 @@ var
 begin
   { Silent uninstall can never opt in to data deletion. }
   DeleteUserData := False;
-  if UninstallSilent then Result := True
+  if UninstallSilent or not SameDesktopUser then Result := True
   else Result := ChooseUninstallData;
   if Result then begin
     Error := PrepareApplication(True);
@@ -521,7 +573,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep <> ssPostInstall) or (PreviousDirectory = '') then Exit;
-  UpdateMonitorLogin;
+  if SameDesktopUser then UpdateMonitorLogin;
   if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = '10.8') or
      (PreviousVersion = 'Release') then begin
 #include "AlphaFiles.iss"
@@ -535,7 +587,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDirectory: String;
 begin
-  if (CurUninstallStep <> usPostUninstall) or not DeleteUserData then Exit;
+  if (CurUninstallStep <> usPostUninstall) or not DeleteUserData or not SameDesktopUser then Exit;
   DataDirectory := ExpandConstant('{localappdata}\AstralStation');
   if not DirExists(DataDirectory) then Exit;
   if ContainsLink(DataDirectory) then begin
