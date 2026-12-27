@@ -33,7 +33,7 @@ public static class AppUpdates
             string? root = key?.GetValue("InstallDir") as string;
             if (root is null || !Path.IsPathFullyQualified(root)) return null;
             string exe = Path.Combine(root, "AstralStation.exe");
-            return File.Exists(exe) && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase) ? exe : null;
+            return File.Exists(exe) && string.Equals(Path.GetFullPath(exe), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) ? exe : null;
         }
     }
     public static bool Installed => InstalledExe is not null;

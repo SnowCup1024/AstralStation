@@ -43,19 +43,16 @@ try {
     $fileList = Join-Path $buildRoot 'Stage/Files.iss'
     $entries = [Collections.Generic.List[string]]::new()
     $entries.Add('[Files]')
-    foreach ($file in Get-ChildItem -LiteralPath $stage -File -Recurse | Sort-Object FullName) {
-        $relative = [IO.Path]::GetRelativePath($stage, $file.FullName)
+    foreach ($relative in 'AstralStation.exe', 'Monitor\AstralStation.Monitor.exe') {
+        $file = Get-Item -LiteralPath (Join-Path $stage $relative)
+        if ($file.VersionInfo.ProductVersion -ne $version.ToString()) {
+            throw "程序版本与 Version.props 不一致：$relative"
+        }
         $folder = [IO.Path]::GetDirectoryName($relative)
         $destination = if ($folder) { '{app}\' + $folder } else { '{app}' }
         $digest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         $argument = $relative.Replace("'", "''")
         $entries.Add(('Source: "{0}"; DestDir: "{1}"; Flags: ignoreversion; Check: NeedsFile(''{2}'', ''{3}'')' -f $file.FullName, $destination, $argument, $digest))
-    }
-    $entries.Add('[Dirs]')
-    foreach ($folder in Get-ChildItem -LiteralPath $stage -Directory -Recurse) {
-        if (@(Get-ChildItem -LiteralPath $folder.FullName -Force).Count -eq 0) {
-            $entries.Add('Name: "{app}\' + [IO.Path]::GetRelativePath($stage, $folder.FullName) + '"')
-        }
     }
     [IO.File]::WriteAllLines($fileList, $entries, [Text.UTF8Encoding]::new($false))
     & $InnoCompiler ('/DFileListPath='+$fileList) ('/DOutputPath='+$release) ('/DDisplayVersion='+$display) ('/DTag='+$tag) ('/DFileVersion='+$version) ('/DAppIcon='+(Join-Path $root 'Src/App/Assets/App.ico')) (Join-Path $root 'Installer/Setup.iss')

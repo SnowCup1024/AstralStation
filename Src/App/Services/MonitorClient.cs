@@ -20,7 +20,7 @@ public sealed partial class MonitorClient(string root)
         }
     }
     private string Identity => MonitorData.Identity(root);
-    private static string Executable => Path.Combine(AppContext.BaseDirectory, "Monitor", "AstralStation.Monitor.exe");
+    private static string Executable => SteamBridge.ExecutablePath;
     public async Task<MonitorStatus?> Status()
     {
         try { return await Send(1); }
