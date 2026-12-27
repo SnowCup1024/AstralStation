@@ -11,4 +11,42 @@ internal sealed class DataPaths(string root)
     public string Logs => Path.Combine(root, "Logs");
     public string LaunchHistory => Path.Combine(root, "History", "Launch");
     public string MonitorHistory => Path.Combine(root, "History", "Monitor");
+
+    public void Import()
+    {
+        Directory.CreateDirectory(root);
+        string marker = Path.Combine(root, ".layout-v2");
+        if (File.Exists(marker)) return;
+        using var gate = new Mutex(false, @"Local\" + AstralStation.Monitoring.MonitorData.Identity(root) + ".Import");
+        try { if (!gate.WaitOne(TimeSpan.FromSeconds(30))) throw new IOException("等待数据导入超时。"); }
+        catch (AbandonedMutexException) { }
+        try
+        {
+            if (File.Exists(marker)) return;
+            Copy("config.json", Tasks);
+            Copy("state.json", State);
+            Copy("settings.json", Settings);
+            Copy("Monitor/config.json", Monitoring);
+            Copy("Monitor/active.json", Active);
+            Copy("handoff.json", Handoff);
+            foreach (string name in new[] { "runtime.log", "runtime.previous.log" })
+                Copy(name, Path.Combine(Logs, name));
+            using var completed = File.Create(marker);
+        }
+        finally { gate.ReleaseMutex(); }
+    }
+
+    private void Copy(string name, string destination)
+    {
+        string source = Path.Combine(root, name);
+        if (!File.Exists(source) || File.Exists(destination)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        string temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(source, temporary);
+            File.Move(temporary, destination);
+        }
+        finally { File.Delete(temporary); }
+    }
 }

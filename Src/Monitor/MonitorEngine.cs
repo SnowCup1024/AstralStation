@@ -8,7 +8,7 @@ using System.Text.Json;
 
 internal sealed class MonitorEngine(string root)
 {
-    private readonly string activeFile = Path.Combine(MonitorData.DirectoryAt(root), "active.json");
+    private readonly string activeFile = new AstralStation.Storage.DataPaths(root).Active;
     private List<MonitorRecord> active = [];
     private DateTimeOffset checkpoint;
     private bool loaded, recovered;

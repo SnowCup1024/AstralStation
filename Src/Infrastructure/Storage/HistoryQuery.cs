@@ -14,7 +14,7 @@ public sealed class HistoryQuery(LaunchStore store)
     private DateTime lastDay;
     public HistorySnapshot? Read(bool force, int revisionAtStart, IReadOnlyList<LaunchTask> tasks)
     {
-        long currentMonitor = File.GetLastWriteTimeUtc(System.IO.Path.Combine(MonitorData.DirectoryAt(store.Root), "active.json")).Ticks;
+        long currentMonitor = File.GetLastWriteTimeUtc(store.Paths.Active).Ticks;
         long currentConfig = File.GetLastWriteTimeUtc(MonitorData.ConfigPath(store.Root)).Ticks;
         if (!force && revision == revisionAtStart && monitorRevision == currentMonitor && monitorConfigRevision == currentConfig && lastDay == DateTime.Today) return null;
         var result = store.HistoryDates();
@@ -43,7 +43,7 @@ public sealed class HistoryQuery(LaunchStore store)
             record.GameKey = task is not null && queuePaths.TryGetValue("queue:" + task.Id, out var paths) && paths.Length == 1 ? paths[0] : "";
         }
         foreach (var record in entries.Where(e => e.GameKey.StartsWith("queue:", StringComparison.Ordinal))) record.GameKey = record.Path;
-        string activeFile = System.IO.Path.Combine(MonitorData.DirectoryAt(store.Root), "active.json");
+        string activeFile = store.Paths.Active;
         if (File.Exists(activeFile))
             try
             {

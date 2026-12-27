@@ -23,6 +23,8 @@ string identity = MonitorData.Identity(root);
 using var singleton = new Mutex(true, "Local\\" + identity, out bool first);
 if (!first) return;
 using var cancellation = new CancellationTokenSource();
+try { new AstralStation.Storage.DataPaths(root).Import(); }
+catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode = 1; return; }
 var engine = new MonitorEngine(root);
 var server = Serve();
 try { await engine.Run(cancellation.Token); }

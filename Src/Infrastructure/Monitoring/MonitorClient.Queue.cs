@@ -66,7 +66,7 @@ public sealed partial class MonitorClient
     }
     public static void IncludeRecommendation(MonitorConfig config, string path)
         => config.ExcludedRecommendationPaths.RemoveAll(excluded => string.Equals(excluded, path, StringComparison.OrdinalIgnoreCase));
-    private List<LaunchTask> QueueTasks() => File.Exists(Path.Combine(root, "config.json")) ? LaunchStore.ReadTasks(Path.Combine(root, "config.json")) : [];
+    private List<LaunchTask> QueueTasks() => File.Exists(new Storage.DataPaths(root).Tasks) ? LaunchStore.ReadTasks(new Storage.DataPaths(root).Tasks) : [];
     internal static LaunchTask? MatchQueue(IEnumerable<LaunchTask> tasks, string path, string name, IEnumerable<string> processes)
     {
         var exact = tasks.FirstOrDefault(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase));

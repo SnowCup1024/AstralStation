@@ -9,6 +9,7 @@ namespace AstralStation.Launch;
 public sealed class LaunchStore
 {
     private static JsonSerializerOptions Json => JsonFile.Options;
+    internal DataPaths Paths { get; }
     public string Root { get; }
     public List<LaunchTask> Tasks { get; private set; } = [];
     public LaunchSettings Settings { get; private set; } = new();
@@ -20,15 +21,16 @@ public sealed class LaunchStore
     public LaunchStore(string root)
     {
         Root = root;
+        Paths = new(root);
         try
         {
-            Directory.CreateDirectory(root);
-            if (File.Exists(FileAt("config.json"))) Tasks = ReadTasks(FileAt("config.json"));
-            if (File.Exists(FileAt("state.json"))) state = Read<Dictionary<string, string>>(FileAt("state.json"));
+            Paths.Import();
+            if (File.Exists(Paths.Tasks)) Tasks = ReadTasks(Paths.Tasks);
+            if (File.Exists(Paths.State)) state = Read<Dictionary<string, string>>(Paths.State);
             if (state.Any(x => !ValidDate(x.Value))) throw new InvalidDataException("完成状态日期无效。");
-            if (File.Exists(FileAt("settings.json"))) Settings = Read<LaunchSettings>(FileAt("settings.json"));
+            if (File.Exists(Paths.Settings)) Settings = Read<LaunchSettings>(Paths.Settings);
             foreach (string name in new[] { "runtime.previous.log", "runtime.log" })
-                if (File.Exists(FileAt(name))) foreach (string line in File.ReadLines(FileAt(name)))
+                if (File.Exists(Path.Combine(Paths.Logs, name))) foreach (string line in File.ReadLines(Path.Combine(Paths.Logs, name)))
                     if (line.Length > 20 && DateTime.TryParseExact(line[..19], "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) && time >= DateTime.Now.AddDays(-1) && time <= DateTime.Now) Activities.Add(new(time, line[20..]));
             Activities.Sort((a, b) => a.Time.CompareTo(b.Time));
         }
@@ -59,17 +61,18 @@ public sealed class LaunchStore
         Writable(); var next = tasks.Select(t => t.Clone()).ToList();
         foreach (var task in next) task.Validate();
         if (next.Select(t => t.Id).Distinct().Count() != next.Count) throw new InvalidDataException("任务 ID 重复。");
-        JsonFile.Write(FileAt("config.json"), new { SchemaVersion = 1, Tasks = next }); Tasks = next;
+        JsonFile.Write(Paths.Tasks, new { SchemaVersion = 1, Tasks = next }); Tasks = next;
     }
-    public void SaveSettings(LaunchSettings next) { Writable(); JsonFile.Write(FileAt("settings.json"), next); Settings = next; }
+    public void SaveSettings(LaunchSettings next) { Writable(); JsonFile.Write(Paths.Settings, next); Settings = next; }
     public bool Done(LaunchTask task, DateTime now) => state.GetValueOrDefault(task.Id) == task.Cycle(now);
-    public void Mark(LaunchTask task, DateTime now) { Writable(); var next = new Dictionary<string, string>(state) { [task.Id] = task.Cycle(now) }; JsonFile.Write(FileAt("state.json"), next); state = next; }
-    public void Clear(string? id = null) { Writable(); var next = new Dictionary<string, string>(state); if (id is null) next.Clear(); else next.Remove(id); JsonFile.Write(FileAt("state.json"), next); state = next; }
+    public void Mark(LaunchTask task, DateTime now) { Writable(); var next = new Dictionary<string, string>(state) { [task.Id] = task.Cycle(now) }; JsonFile.Write(Paths.State, next); state = next; }
+    public void Clear(string? id = null) { Writable(); var next = new Dictionary<string, string>(state); if (id is null) next.Clear(); else next.Remove(id); JsonFile.Write(Paths.State, next); state = next; }
     public void Log(string text)
     {
         Writable(); var now = DateTime.Now; text = text.Replace('\r', ' ').Replace('\n', ' ');
-        string file = FileAt("runtime.log");
-        if (File.Exists(file) && new FileInfo(file).Length > 1024 * 1024) File.Move(file, FileAt("runtime.previous.log"), true);
+        Directory.CreateDirectory(Paths.Logs);
+        string file = Path.Combine(Paths.Logs, "runtime.log");
+        if (File.Exists(file) && new FileInfo(file).Length > 1024 * 1024) File.Move(file, Path.Combine(Paths.Logs, "runtime.previous.log"), true);
         File.AppendAllText(file, $"{now:yyyy-MM-dd HH:mm:ss} {text}\n", Encoding.UTF8);
         Activities.Add(new(now, text)); Activities.RemoveAll(a => a.Time < now.AddDays(-1));
     }

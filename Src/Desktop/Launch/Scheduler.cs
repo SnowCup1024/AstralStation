@@ -33,12 +33,12 @@ public sealed class Scheduler(LaunchStore store, WindowsProcessHost processes)
     {
         TransferRun Copy(Run run) => new(run.Task, Math.Max(0, run.Deadline - (delay && ReferenceEquals(run, active) && paused ? pausedAt : Seconds)), run.Running, run.Recorded, run.LaunchedAt, run.ClearedCycle, run.RecordId, run.RecordDate);
         var value = new Transfer(1, UserPaused, delay, active is null ? null : Copy(active), manual.Values.Select(Copy).ToList(), detached.Select(Copy).ToList(), attempted);
-        string file = store.FileAt("handoff.json");
+        string file = store.Paths.Handoff;
         Storage.JsonFile.Write(file, value, backup: false);
     }
     public void RestoreHandoff()
     {
-        string file = store.FileAt("handoff.json");
+        string file = store.Paths.Handoff;
         if (!File.Exists(file) || store.Error is not null) return;
         try
         {

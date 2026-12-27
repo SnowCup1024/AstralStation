@@ -10,7 +10,7 @@ public static class MonitorData
 {
     public static string DefaultRoot => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AstralStation", "Launch");
     public static string DirectoryAt(string root) => System.IO.Path.Combine(root, "Monitor");
-    public static string ConfigPath(string root) => System.IO.Path.Combine(DirectoryAt(root), "config.json");
+    public static string ConfigPath(string root) => new DataPaths(root).Monitoring;
     public static string Identity(string root) => "AstralStation.Monitor-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(root).TrimEnd('\\', '/').ToUpperInvariant())))[..20];
     public static MonitorConfig ReadConfig(string root)
     {
