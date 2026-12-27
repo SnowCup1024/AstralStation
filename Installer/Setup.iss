@@ -436,6 +436,56 @@ begin
     finally FindClose(Entry); end;
 end;
 
+function SafeAlphaPath(Path: String): Boolean;
+var
+  Root, Parent: String;
+begin
+  Result := False;
+  Root := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  while True do begin
+    if (GetFileAttributes(Path) and $400) <> 0 then Exit;
+    if CompareText(Path, Root) = 0 then begin Result := True; Exit; end;
+    Parent := ExtractFileDir(Path);
+    if Parent = Path then Exit;
+    Path := Parent;
+  end;
+end;
+
+procedure RemoveAlphaFile(Name, Digest: String);
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  if not FileExists(Path) or not SafeAlphaPath(Path) then Exit;
+  try
+    if Digest <> '' then
+      if CompareText(GetSHA256OfFile(Path), Digest) <> 0 then Exit;
+    if not DeleteFile(Path) then Log('Kept occupied file: ' + Name);
+  except
+    Log('Kept unverified file: ' + Name);
+  end;
+end;
+
+procedure RemoveAlphaDirectory(Name: String);
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  if DirExists(Path) and SafeAlphaPath(Path) then RemoveDir(Path);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep <> ssPostInstall) or (PreviousDirectory = '') then Exit;
+  if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = '10.8') or
+     (PreviousVersion = 'Release') then begin
+#include "AlphaFiles.iss"
+  end else if (PreviousVersion = 'v2.0 Beta 1.4') then begin
+    RemoveAlphaFile('Monitor\AstralStation.Monitor.exe', '');
+    RemoveAlphaDirectory('Monitor');
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDirectory: String;

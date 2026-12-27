@@ -408,6 +408,9 @@ internal sealed partial class SteamLaunch
             var saved = JsonSerializer.Deserialize<Settings>(File.ReadAllText(ConfigPath), Json) ?? throw new InvalidDataException("启动配置为空。");
             static bool SamePath(string left, string right) => !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right)
                 && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)), StringComparison.OrdinalIgnoreCase);
+            if (saved.BridgeExecutable?.EndsWith(@"\Monitor\AstralStation.Monitor.exe", StringComparison.OrdinalIgnoreCase) == true
+                && !SamePath(saved.BridgeExecutable, Config.BridgeExecutable))
+                return (false, "后台已移到安装根目录，请在第 4 步重新复制启动选项并粘贴到 Steam。");
             if (!SamePath(saved.SteamPath, Config.SteamPath) || saved.Account != Config.Account || !SamePath(saved.Library, Config.Library)
                 || !SamePath(saved.Launcher, Config.Launcher) || !SamePath(saved.GameDirectory, Config.GameDirectory) || !SamePath(saved.BridgeExecutable, Config.BridgeExecutable)
                 || saved.Arguments != Config.Arguments || saved.ExitGraceSeconds != Config.ExitGraceSeconds || saved.WaitForGameSeconds != Config.WaitForGameSeconds || saved.CloseOwnedLauncher != Config.CloseOwnedLauncher)
