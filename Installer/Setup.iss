@@ -165,7 +165,10 @@ begin
   end;
   if Uninstalling then begin
     Command := ExpandConstant('{app}\AstralStation.exe');
-    if not FileExists(Command) then Exit;
+    if not FileExists(Command) then begin
+      Result := '主程序缺失，请先使用安装包修复。';
+      Exit;
+    end;
     if CompareText(GetSHA256OfFile(Command), '{#AppDigest}') <> 0 then begin
       Result := '主程序已更改，请先运行安装包修复后再卸载。';
       Exit;
@@ -173,7 +176,7 @@ begin
     if not Exec(Command, '--installer-uninstall', ExpandConstant('{app}'), SW_HIDE,
       ewWaitUntilTerminated, Code) or (Code <> 0) then Result := '后台尚未安全退出，请稍后重试。';
   end else if PreviousDirectory <> '' then begin
-    ExtractTemporaryFile('Prepare.exe');
+    if not FileExists(ExpandConstant('{tmp}\Prepare.exe')) then ExtractTemporaryFile('Prepare.exe');
     if not Exec(ExpandConstant('{tmp}\Prepare.exe'), '--installer-prepare',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       Result := '后台尚未安全退出，请检查记录保存情况后重试。';
@@ -341,7 +344,10 @@ begin
     if InstallMode = '版本未知' then begin
       MsgBox('无法确认已安装版本，请先核对安装信息。', mbError, MB_OK);
       Result := False;
-    end else if (InstallMode = '全新安装') and FileExists(AddBackslash(Selected) + 'AstralStation.exe') then begin
+    end else if (PreviousDirectory = '') and
+      (FileExists(AddBackslash(Selected) + 'AstralStation.exe') or
+       FileExists(AddBackslash(Selected) + 'AstralStation.Monitor.exe') or
+       FileExists(AddBackslash(Selected) + 'unins000.exe')) then begin
       MsgBox('目录中已有未登记的同名程序，请选择其他目录。', mbError, MB_OK);
       Result := False;
     end else if InstallMode = '禁止降级' then begin
@@ -366,7 +372,13 @@ begin
     Result := '请先卸载旧版一键安装程序，并保留数据，然后再安装此版本。';
     Exit;
   end;
+  if (PreviousDirectory <> '') and not SameDirectory(PreviousDirectory, ExpandConstant('{app}')) then begin
+    Result := '原安装位置已更改，请重新打开安装包。';
+    Exit;
+  end;
   Result := PrepareApplication(False);
+  if (Result = '') and CheckForMutexes('Local\AstralStation.SteamLaunch.4732690') then
+    Result := 'Steam 计时仍在进行，请稍后重试。';
   { Recheck after the application has completed its shutdown/handoff. }
   CheckedFiles.Clear; ChangedFiles.Clear;
 end;
@@ -488,9 +500,28 @@ begin
   if DirExists(Path) and SafeAlphaPath(Path) then RemoveDir(Path);
 end;
 
+procedure UpdateMonitorLogin;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  OldPrefix, NewPrefix, Value, Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Run';
+  OldPrefix := ExpandConstant('"{app}\Monitor\AstralStation.Monitor.exe" --data-dir ');
+  NewPrefix := ExpandConstant('"{app}\AstralStation.Monitor.exe" --data-dir ');
+  if not RegGetValueNames(HKCU, Key, Names) then Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if (Pos('AstralStation.Monitor-', Names[I]) = 1) and
+       RegQueryStringValue(HKCU, Key, Names[I], Value) and
+       (CompareText(Copy(Value, 1, Length(OldPrefix)), OldPrefix) = 0) then
+      if not RegWriteStringValue(HKCU, Key, Names[I], NewPrefix + Copy(Value, Length(OldPrefix)+1, Length(Value))) then
+        Log('Could not update monitor startup registration.');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep <> ssPostInstall) or (PreviousDirectory = '') then Exit;
+  UpdateMonitorLogin;
   if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = '10.8') or
      (PreviousVersion = 'Release') then begin
 #include "AlphaFiles.iss"

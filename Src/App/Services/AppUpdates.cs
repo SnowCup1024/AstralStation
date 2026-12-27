@@ -43,7 +43,7 @@ public static class AppUpdates
     {
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(new TextBlock { Text = "安装与更新", Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
-        var status = new TextBlock { Text = "安装和更新都使用同一个 Setup.exe。首次安装必须手动选择目录；更新可沿用已有安装位置，安装前会显示确认。卸载时可选择保留或删除本地数据。", TextWrapping = TextWrapping.Wrap };
+        var status = new TextBlock { Text = "安装和更新都使用同一个 Setup.exe。首次安装可更改目录，更新沿用原位置，安装前会显示确认。卸载时可选择保留或删除本地数据。", TextWrapping = TextWrapping.Wrap };
         var check = new Button { Content = "检查更新" };
         var local = new Button { Content = "打开本地安装包" };
         var download = new Button { Content = "打开下载页", Visibility = Visibility.Collapsed };
