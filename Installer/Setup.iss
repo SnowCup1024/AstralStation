@@ -71,7 +71,7 @@ Root: HKA; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "Inst
 
 [Icons]
 Name: "{autoprograms}\星间驿站\星间驿站"; Filename: "{app}\AstralStation.exe"
-Name: "{autoprograms}\星间驿站\卸载星间驿站"; Filename: "{uninstallexe}"
+Name: "{autoprograms}\星间驿站\卸载星间驿站"; Filename: "{uninstallexe}"; Parameters: "/SILENT /ASKDATA"
 
 [Run]
 Filename: "{app}\AstralStation.exe"; Description: "启动星间驿站"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: OfferLaunch
@@ -86,7 +86,7 @@ var
   Maintenance: TWizardPage;
   RemoveButton: TNewButton;
   WasRunning, LeavingSetup: Boolean;
-  DeleteUserData: Boolean;
+  DeleteUserData, InteractiveRemoval: Boolean;
   ClosingProcesses: array of THandle;
   CloseRequestFailed: Boolean;
   InstallMode, PreviousVersion: String;
@@ -218,10 +218,33 @@ begin
   CloseHandle(Process);
 end;
 
+function TrustedHelper: String;
+var
+  Candidate: String;
+begin
+  Result := '';
+  Candidate := ExpandConstant('{app}\AstralStation.Monitor.exe');
+  try
+    if FileExists(Candidate) and (CompareText(GetSHA256OfFile(Candidate), '{#MonitorDigest}') = 0) then begin
+      Result := Candidate;
+      Exit;
+    end;
+  except
+    Log('Monitor unavailable during removal.');
+  end;
+  Candidate := ExpandConstant('{app}\AstralStation.exe');
+  try
+    if FileExists(Candidate) and (CompareText(GetSHA256OfFile(Candidate), '{#AppDigest}') = 0) then
+      Result := Candidate;
+  except
+    Log('Desktop unavailable during removal.');
+  end;
+end;
+
 function PrepareApplication(Uninstalling: Boolean): String;
 var
   I, Code: Integer;
-  Command, Arguments: String;
+  Command: String;
 begin
   Result := '';
   if CheckForMutexes('Local\AstralStation.SteamLaunch.4732690') then begin
@@ -243,18 +266,9 @@ begin
     Exit;
   end;
   if Uninstalling then begin
-    Command := ExpandConstant('{app}\AstralStation.exe');
-    if not FileExists(Command) then begin
-      Result := '主程序缺失，请先使用安装包修复。';
-      Exit;
-    end;
-    if CompareText(GetSHA256OfFile(Command), '{#AppDigest}') <> 0 then begin
-      Result := '主程序已更改，请先运行安装包修复后再卸载。';
-      Exit;
-    end;
-    if SameDesktopUser then Arguments := '--installer-uninstall'
-    else Arguments := '--installer-prepare';
-    if not Exec(Command, Arguments, ExpandConstant('{app}'), SW_HIDE,
+    Command := TrustedHelper;
+    if Command = '' then Exit;
+    if not Exec(Command, '--installer-prepare', ExpandConstant('{app}'), SW_HIDE,
       ewWaitUntilTerminated, Code) or (Code <> 0) then Result := '后台尚未安全退出，请稍后重试。';
   end else if PreviousDirectory <> '' then begin
     if not FileExists(ExpandConstant('{tmp}\Prepare.exe')) then ExtractTemporaryFile('Prepare.exe');
@@ -400,6 +414,8 @@ var
 begin
   Result := '';
   if not RegQueryStringValue(HKA, UninstallKey, 'UninstallString', Command) then Exit;
+  if Pos('" /SILENT /ASKDATA', Command) > 0 then
+    Command := Copy(Command, 1, Pos('" /SILENT /ASKDATA', Command));
   FileName := RemoveQuotes(Command);
   Base := ExtractFileName(FileName);
   if not SameDirectory(ExtractFileDir(FileName), PreviousDirectory) or
@@ -410,7 +426,7 @@ end;
 
 procedure StartRemoval(Sender: TObject);
 var
-  FileName: String;
+  FileName, Params, Command: String;
   Code: Integer;
 begin
   FileName := RegisteredUninstaller;
@@ -418,7 +434,10 @@ begin
     MsgBox('卸载记录缺失，请先更新或修复。', mbError, MB_OK);
     Exit;
   end;
-  if not Exec(FileName, '', ExpandConstant('{tmp}'), SW_SHOW, ewNoWait, Code) then begin
+  Params := '';
+  if RegQueryStringValue(HKA, UninstallKey, 'UninstallString', Command) and
+    (Pos('" /SILENT /ASKDATA', Command) > 0) then Params := '/SILENT /ASKDATA';
+  if not Exec(FileName, Params, ExpandConstant('{tmp}'), SW_SHOW, ewNoWait, Code) then begin
     MsgBox(SysErrorMessage(Code), mbError, MB_OK);
     Exit;
   end;
@@ -560,7 +579,9 @@ begin
     Result := '请先卸载旧版一键安装程序，并保留数据，然后再安装此版本。';
     Exit;
   end;
-  if (PreviousDirectory <> '') and not SameDirectory(PreviousDirectory, ExpandConstant('{app}')) then begin
+  if (PreviousDirectory <> '') and
+    (not SameDirectory(PreviousDirectory, ExpandConstant('{app}')) or
+     not SameDirectory(PreviousDirectory, RegisteredDirectory(HKA))) then begin
     Result := '原安装位置已更改，请重新打开安装包。';
     Exit;
   end;
@@ -578,60 +599,80 @@ end;
 function ChooseUninstallData: Boolean;
 var
   Form: TSetupForm;
-  DeleteBox: TNewCheckBox;
+  Keep, Purge: TNewRadioButton;
   ConfirmButton, CancelButton: TNewButton;
   DataPath: String;
 begin
-  DeleteUserData := False;
   Result := False;
   DataPath := ExpandConstant('{localappdata}\AstralStation');
-  Form := CreateCustomForm(320, 90, False, False);
+  Form := CreateCustomForm(315, 114, False, False);
   try
     Form.Caption := '卸载星间驿站';
-    DeleteBox := TNewCheckBox.Create(Form);
-    DeleteBox.Parent := Form;
-    DeleteBox.SetBounds(ScaleX(14), ScaleY(12), Form.ClientWidth - ScaleX(28), ScaleY(22));
-    DeleteBox.Caption := '同时删除本地数据';
-    DeleteBox.Checked := False;
-    DeleteBox.Enabled := DirExists(DataPath);
-    DeleteBox.Hint := DataPath;
-    DeleteBox.ShowHint := True;
+    Keep := TNewRadioButton.Create(Form);
+    Keep.Parent := Form;
+    Keep.SetBounds(ScaleX(16), ScaleY(10), Form.ClientWidth - ScaleX(32), ScaleY(22));
+    Keep.Caption := '仅卸载程序';
+    Purge := TNewRadioButton.Create(Form);
+    Purge.Parent := Form;
+    Purge.SetBounds(Keep.Left, ScaleY(38), Keep.Width, Keep.Height);
+    Purge.Caption := '卸载程序并删除本地数据';
+    Purge.Visible := SameDesktopUser and DirExists(DataPath);
+    Keep.Checked := True;
     CancelButton := TNewButton.Create(Form);
     CancelButton.Parent := Form;
-    CancelButton.SetBounds(Form.ClientWidth - ScaleX(90), ScaleY(50), ScaleX(76), ScaleY(26));
+    CancelButton.SetBounds(Form.ClientWidth - ScaleX(90), ScaleY(74), ScaleX(76), ScaleY(26));
     CancelButton.Caption := '取消';
     CancelButton.ModalResult := mrCancel;
     CancelButton.Cancel := True;
     CancelButton.Default := True;
     ConfirmButton := TNewButton.Create(Form);
     ConfirmButton.Parent := Form;
-    ConfirmButton.SetBounds(CancelButton.Left - ScaleX(84), CancelButton.Top, ScaleX(76), CancelButton.Height);
+    ConfirmButton.SetBounds(CancelButton.Left - ScaleX(84), CancelButton.Top, ScaleX(76), ScaleY(26));
     ConfirmButton.Caption := '卸载';
     ConfirmButton.ModalResult := mrOk;
-    Form.ActiveControl := CancelButton;
-    Result := Form.ShowModal = mrOk;
-    if Result and DeleteBox.Checked then begin
-      Result := MsgBox('永久删除下列目录中的任务、设置、历史记录、备份和脚本？' + #13#10#13#10 + DataPath, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
-      DeleteUserData := Result;
+    if not Purge.Visible then begin
+      Form.ClientHeight := Form.ClientHeight - ScaleY(28);
+      ConfirmButton.Top := ScaleY(46);
+      CancelButton.Top := ConfirmButton.Top;
     end;
+    repeat
+      Keep.Checked := True;
+      Form.ActiveControl := CancelButton;
+      if Form.ShowModal <> mrOk then Exit;
+      if not Purge.Visible or not Purge.Checked then begin Result := True; Exit; end;
+      DeleteUserData := TaskDialogMsgBox('删除本地数据？',
+        '任务、设置、运行历史、脚本及备份将被永久删除。' + #13#10#13#10 + DataPath,
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2, ['永久删除', '取消'], 0) = IDYES;
+    until DeleteUserData;
+    Result := True;
   finally
     Form.Free;
   end;
 end;
 
+function CurrentPid: Cardinal;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
+
 function InitializeUninstall: Boolean;
 var
-  Error: String;
+  I, Code: Integer;
+  Helper, Arguments: String;
 begin
-  { Silent uninstall can never opt in to data deletion. }
+  Result := True;
   DeleteUserData := False;
-  if UninstallSilent or not SameDesktopUser then Result := True
-  else Result := ChooseUninstallData;
-  if Result then begin
-    Error := PrepareApplication(True);
-    Result := Error = '';
-    if not Result then MsgBox(Error, mbError, MB_OK);
+  InteractiveRemoval := False;
+  if not UninstallSilent then begin
+    Helper := TrustedHelper;
+    { With both executables damaged, retain Inno's single native keep-data confirmation. }
+    if Helper = '' then Exit;
+    Arguments := '--uninstall-dialog ' + IntToStr(CurrentPid) + ' "' +
+      ExtractFileName(ExpandConstant('{uninstallexe}')) + '"';
+    if Exec(Helper, Arguments, ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code) then Result := False;
+    Exit;
   end;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/ASKDATA') = 0 then InteractiveRemoval := True;
+  if InteractiveRemoval then Result := ChooseUninstallData;
 end;
 
 function ContainsLink(const Root: String): Boolean;
@@ -712,6 +753,8 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssDone then
+    RegWriteStringValue(HKA, UninstallKey, 'UninstallString', ExpandConstant('"{uninstallexe}" /SILENT /ASKDATA'));
   if (CurStep <> ssPostInstall) or (PreviousDirectory = '') then Exit;
   if SameDesktopUser then UpdateMonitorLogin;
   if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = '10.8') or
@@ -723,17 +766,129 @@ begin
   end;
 end;
 
+procedure RemoveLoginEntries;
+var
+  Key, Value, Target: String;
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Run';
+  if not RegGetValueNames(HKCU, Key, Names) then Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do begin
+    if Pos('AstralStation.Monitor-', Names[I]) = 1 then Target := 'AstralStation.Monitor.exe'
+    else if Pos('AstralStation-', Names[I]) = 1 then Target := 'AstralStation.exe'
+    else Continue;
+    Target := '"' + ExpandConstant('{app}\') + Target + '" --data-dir ';
+    if RegQueryStringValue(HKCU, Key, Names[I], Value) and
+       (CompareText(Copy(Value, 1, Length(Target)), Target) = 0) then
+      RegDeleteValue(HKCU, Key, Names[I]);
+  end;
+end;
+
+function LooksLikeDate(Name: String; Monthly: Boolean): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if Monthly then begin
+    if Length(Name) <> 7 then Exit;
+  end else if Length(Name) <> 10 then Exit;
+  for I := 1 to Length(Name) do begin
+    if (I = 5) or (I = 8) then begin
+      if Name[I] <> '-' then Exit;
+    end else if (Name[I] < '0') or (Name[I] > '9') then Exit;
+  end;
+  Result := True;
+end;
+
+function OwnedFolder(Child: String): Boolean;
+begin
+  Child := Lowercase(Child);
+  Result := (Child = 'launch') or (Child = 'launch\launch') or
+    (Child = 'launch\settings') or (Child = 'launch\runtime') or (Child = 'launch\logs') or
+    (Child = 'launch\monitor') or (Child = 'launch\monitor\history') or
+    (Child = 'launch\history') or (Child = 'launch\history\launch') or
+    (Child = 'launch\history\monitor') or (Child = 'steamlaunch') or (Child = 'steamlaunch\4732690') or
+    ((ExtractFileDir(Child) = 'launch\monitor\history') and LooksLikeDate(ExtractFileName(Child), False));
+end;
+
+function OwnedData(Relative: String): Boolean;
+var
+  Folder, Name: String;
+  I: Integer;
+begin
+  Relative := Lowercase(Relative);
+  if ExtractFileExt(Relative) = '.bak' then Relative := ChangeFileExt(Relative, '');
+  Folder := ExtractFileDir(Relative);
+  Name := ExtractFileName(Relative);
+  Result := False;
+  if Folder = 'launch' then
+    Result := (Name = 'config.json') or (Name = 'state.json') or (Name = 'settings.json') or
+      (Name = 'handoff.json') or (Name = '.layout-v2') or (Name = 'runtime.log') or
+      (Name = 'runtime.previous.log') or (Name = 'crash.log') or (Name = 'startup-error.log')
+  else if Folder = 'launch\launch' then Result := (Name = 'tasks.json') or (Name = 'state.json')
+  else if Folder = 'launch\settings' then Result := (Name = 'application.json') or (Name = 'monitoring.json')
+  else if Folder = 'launch\runtime' then Result := (Name = 'active.json') or (Name = 'handoff.json')
+  else if Folder = 'launch\monitor' then Result := (Name = 'config.json') or (Name = 'active.json')
+  else if Folder = 'launch\logs' then Result := (Name = 'runtime.log') or (Name = 'runtime.previous.log') or
+    (Name = 'crash.log') or (Name = 'startup-error.log')
+  else if Folder = 'steamlaunch\4732690' then
+    Result := (Name = 'launch.ps1') or (Name = 'config.json') or (Name = 'original.json') or
+      (Name = 'attach-request.json') or (Name = 'bridge-error.json')
+  else if ExtractFileExt(Name) = '.json' then begin
+    if Folder = 'launch\history' then Result := LooksLikeDate(ChangeFileExt(Name, ''), False)
+    else if (Folder = 'launch\history\launch') or (Folder = 'launch\history\monitor') then
+      Result := LooksLikeDate(ChangeFileExt(Name, ''), True)
+    else if (ExtractFileDir(Folder) = 'launch\monitor\history') and (Length(Name) = 37) then begin
+      for I := 1 to 32 do
+        if Pos(Copy(Name, I, 1), '0123456789abcdef') = 0 then Exit;
+      Result := True;
+    end;
+  end;
+end;
+
+procedure RemoveData(Root, Relative: String);
+var
+  Entry: TFindRec;
+  Child, Directory: String;
+begin
+  Directory := Root + Relative;
+  if (GetFileAttributes(Directory) and $400) <> 0 then Exit;
+  if FindFirst(AddBackslash(Directory) + '*', Entry) then
+    try
+      repeat
+        if (Entry.Name = '.') or (Entry.Name = '..') or ((Entry.Attributes and $400) <> 0) then Continue;
+        Child := Relative + Entry.Name;
+        if (Entry.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then begin
+          if OwnedFolder(Child) then RemoveData(Root, Child + '\');
+        end else if OwnedData(Child) then DeleteFile(Root + Child);
+      until not FindNext(Entry);
+    finally
+      FindClose(Entry);
+    end;
+  RemoveDir(RemoveBackslashUnlessRoot(Directory));
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  DataDirectory: String;
+  DataDirectory, Error: String;
 begin
-  if (CurUninstallStep <> usPostUninstall) or not DeleteUserData or not SameDesktopUser then Exit;
+  if CurUninstallStep = usUninstall then begin
+    Error := PrepareApplication(True);
+    if Error <> '' then RaiseException(Error);
+  end;
+  if (CurUninstallStep = usDone) and InteractiveRemoval then
+    MsgBox('卸载完成。', mbInformation, MB_OK);
+  if (CurUninstallStep <> usPostUninstall) or not SameDesktopUser then Exit;
+  RemoveLoginEntries;
+  if not DeleteUserData then Exit;
   DataDirectory := ExpandConstant('{localappdata}\AstralStation');
   if not DirExists(DataDirectory) then Exit;
   if ContainsLink(DataDirectory) then begin
     MsgBox('数据目录含有符号链接，已保留数据，请手动处理。', mbInformation, MB_OK);
     Exit;
   end;
-  if not DelTree(DataDirectory, True, True, True) then
-    MsgBox('部分数据仍被占用，已保留未删除内容，请手动检查。', mbInformation, MB_OK);
+  RemoveData(AddBackslash(DataDirectory), '');
+  if DirExists(DataDirectory) then
+    MsgBox('已保留无法确认归属或正在使用的文件。', mbInformation, MB_OK);
 end;

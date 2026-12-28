@@ -73,13 +73,40 @@ public sealed partial class MonitorClient(string root)
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         key.SetValue(Identity, DesktopHost.Quote(Executable) + " --data-dir " + DesktopHost.Quote(root));
     }
-    public static void RemoveLogin()
+    public static bool HandleInstaller(string[] args)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
-        string prefix = DesktopHost.Quote(Executable) + " --data-dir ";
-        foreach (var name in key?.GetValueNames() ?? [])
-            if (name.StartsWith("AstralStation.Monitor-", StringComparison.Ordinal) && key!.GetValue(name) is string command && command.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) key.DeleteValue(name, false);
+        if (args.Length < 2) return false;
+        try
+        {
+            if (args[1] == "--installer-prepare")
+            {
+                SteamBridge.RequireIdle();
+                StopForInstaller(Environment.CurrentDirectory).GetAwaiter().GetResult();
+                return true;
+            }
+            if (args[1] != "--uninstall-dialog") return false;
+            // Direct launches hold Inno's .dat exclusively until the first instance exits.
+            if (args.Length != 4 || !int.TryParse(args[2], out int pid) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(args[3], @"\Aunins[0-9]{3}\.exe\z",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                throw new InvalidDataException();
+            try
+            {
+                using var caller = System.Diagnostics.Process.GetProcessById(pid);
+                if (!caller.WaitForExit(15000)) throw new TimeoutException();
+            }
+            catch (ArgumentException) { } // Already exited.
+            string exe = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, args[3]);
+            using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+            {
+                UseShellExecute = true,
+                Arguments = "/SILENT /ASKDATA"
+            });
+        }
+        catch { Environment.ExitCode = 1; }
+        return true;
     }
+
     public static async Task StopForInstaller(string? installation = null)
     {
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MonitorData.DefaultRoot };

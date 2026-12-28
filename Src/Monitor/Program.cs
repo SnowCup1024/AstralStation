@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 
 string[] arguments = Environment.GetCommandLineArgs();
+if (AstralStation.Services.MonitorClient.HandleInstaller(arguments)) return;
 if (arguments.Contains("--steam-bridge"))
 {
     int configAt = Array.IndexOf(arguments, "--config");

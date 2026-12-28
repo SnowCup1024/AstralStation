@@ -9,18 +9,7 @@ internal static class Program
     private static void Main()
     {
         var arguments = Environment.GetCommandLineArgs();
-        if (arguments.Contains("--installer-prepare") || arguments.Contains("--installer-uninstall"))
-        {
-            try
-            {
-                Monitoring.SteamBridge.RequireIdle();
-                Services.MonitorClient.StopForInstaller(arguments.Contains("--installer-prepare") ? Environment.CurrentDirectory : null).GetAwaiter().GetResult();
-                if (arguments.Contains("--installer-uninstall"))
-                { Services.MonitorClient.RemoveLogin(); Services.LoginStartup.RemoveDefaultLogin(); }
-            }
-            catch { Environment.ExitCode = 1; }
-            return;
-        }
+        if (Services.MonitorClient.HandleInstaller(arguments)) return;
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(_ =>
         {

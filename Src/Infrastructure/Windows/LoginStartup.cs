@@ -58,15 +58,6 @@ public sealed class LoginStartup(string root)
         if (enabled) key.SetValue(identity, StartupCommand(root));
         else key.DeleteValue(identity, false);
     }
-    public static void RemoveDefaultLogin()
-    {
-        if (Installation.InstalledExe is not string installed) return;
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
-        foreach (var name in key?.GetValueNames() ?? [])
-            if (name.StartsWith("AstralStation-", StringComparison.Ordinal) &&
-                string.Equals(RegisteredLoginTarget(key!.GetValue(name) as string), installed, StringComparison.OrdinalIgnoreCase))
-                key.DeleteValue(name, false);
-    }
 }
 
 public static class Installation
