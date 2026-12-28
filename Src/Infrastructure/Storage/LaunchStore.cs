@@ -10,7 +10,14 @@ public sealed class LaunchStore : ILaunchState
 {
     IReadOnlyList<LaunchTask> ILaunchState.Tasks => Tasks;
 
-    public void SaveHandoff(Scheduler scheduler) => JsonFile.Write(Paths.Handoff, scheduler.Capture(), backup: false);
+    public bool HistorySaved => PendingHistory.IsCompletedSuccessfully && HistoryError is null;
+
+    public bool TrySaveHandoff(Scheduler scheduler)
+    {
+        if (Error is not null || !HistorySaved) return false;
+        JsonFile.Write(Paths.Handoff, scheduler.Capture(), backup: false);
+        return true;
+    }
 
     public void RestoreHandoff(Scheduler scheduler)
     {

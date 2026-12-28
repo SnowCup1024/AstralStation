@@ -82,11 +82,24 @@ public sealed partial class MainWindow : Window
         desktop.UserRestored += () => { foreach (var request in running.Values) request.Attempted = true; };
         desktop.PauseRequested += session.TogglePause;
         desktop.ExitRequested += RequestExit;
-        desktop.UpgradeRequested += () =>
+        bool preparingExit = false;
+        desktop.UpgradeRequested += async () =>
         {
+            if (closed || preparingExit) return;
             if (session.Interacting || session.Scheduler.Launching || session.Store.Error is not null) { Restore(); return; }
-            try { session.Store.SaveHandoff(session.Scheduler); RequestExit(); }
+            preparingExit = true;
+            try
+            {
+                // Stay inside the installer's 10-second wait and recheck state after yielding.
+                await session.Store.PendingHistory.WaitAsync(TimeSpan.FromSeconds(7));
+                if (closed) return;
+                if (session.Interacting || session.Scheduler.Launching || !session.Store.TrySaveHandoff(session.Scheduler))
+                { Restore(); return; }
+                RequestExit();
+            }
+            catch (TimeoutException) { if (!closed) Restore(); }
             catch (Exception ex) { session.Store.Fail("版本交接失败：" + ex.Message); Restore(); }
+            finally { preparingExit = false; }
         };
         desktop.MenuActive += active => { if (active) trayScope = session.Interaction(); else { trayScope?.Dispose(); trayScope = null; } };
         AppWindow.Closing += (_, args) =>
@@ -185,7 +198,7 @@ public sealed partial class MainWindow : Window
     private void Restore() { foreach (var request in running.Values) request.Attempted = true; if (session.Scheduler.AllDone) { completionEligible = false; CancelCountdown(); } desktop.Restore(); }
     private void RequestExit() { if (session.Interacting || session.Scheduler.Launching) { Restore(); return; } forceExit = true; completionDialog?.Hide(); Close(); }
     private void CancelCountdown() { closeDeadline = null; completionDialog?.Hide(); }
-    private bool CanClose => session.Store.PendingHistory.IsCompleted && session.Store.HistoryError is null && completionEligible && session.Store.Settings.AutoClose && !keepOpen && session.Scheduler.AllDone && !session.Interacting && session.Store.Error is null;
+    private bool CanClose => session.Store.HistorySaved && completionEligible && session.Store.Settings.AutoClose && !keepOpen && session.Scheduler.AllDone && !session.Interacting && session.Store.Error is null;
     private void UpdateLifecycle()
     {
         if (closed) return;

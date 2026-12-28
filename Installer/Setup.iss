@@ -95,7 +95,7 @@ var
   ClosingProcesses: array of THandle;
   CloseRequestFailed, SaveFailed: Boolean;
   InstallMode, PreviousVersion: String;
-  CheckedFiles, ChangedFiles, ResumeRoots: TStringList;
+  CheckedFiles, ChangedFiles, StoppedMonitors: TStringList;
 
 function OfferLaunch: Boolean;
 begin
@@ -288,8 +288,9 @@ begin
   for I := 0 to GetArrayLength(Output.StdErr) - 1 do Log(Output.StdErr[I]);
   if not Uninstalling then
     for I := 0 to GetArrayLength(Output.StdOut) - 1 do
-      if (ExtractFileDrive(Output.StdOut[I]) <> '') and (Pos('"', Output.StdOut[I]) = 0) and
-        (ResumeRoots.IndexOf(Output.StdOut[I]) < 0) then ResumeRoots.Add(Output.StdOut[I]);
+      if (Pos('|', Output.StdOut[I]) = 65) and (ExtractFileDrive(Copy(Output.StdOut[I], 66, MaxInt)) <> '') and
+        (Pos('"', Output.StdOut[I]) = 0) and
+        (StoppedMonitors.IndexOf(Output.StdOut[I]) < 0) then StoppedMonitors.Add(Output.StdOut[I]);
   case Code of
     0: Result := '';
     10: Result := 'Steam 计时仍在进行，请稍后重试。';
@@ -515,7 +516,7 @@ procedure InitializeWizard;
 var
   Heading: String;
 begin
-  ResumeRoots := TStringList.Create;
+  StoppedMonitors := TStringList.Create;
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
   ChangedFiles := TStringList.Create; ChangedFiles.Sorted := True;
   DetectInstallMode(PreviousDirectory);
@@ -554,13 +555,6 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := ((PageID = wpSelectDir) and (PreviousDirectory <> '')) or
     ((PageID = Maintenance.ID) and (PreviousDirectory = ''));
-end;
-
-procedure DeinitializeSetup;
-begin
-  if ResumeRoots <> nil then ResumeRoots.Free;
-  if CheckedFiles <> nil then CheckedFiles.Free;
-  if ChangedFiles <> nil then ChangedFiles.Free;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -818,20 +812,51 @@ begin
         Log('Could not update monitor startup registration.');
 end;
 
-procedure ResumeMonitoring;
+function MatchesMonitor(Path, Digest: String): Boolean;
+begin
+  Result := FileExists(Path) and SafeAlphaPath(Path) and
+    (CompareText(GetSHA256OfFile(Path), Digest) = 0);
+end;
+
+procedure ResumeMonitoring(Rollback: Boolean);
 var
   I, Code: Integer;
-  ProgramPath: String;
+  ProgramPath, Digest, DataRoot: String;
 begin
-  if (ResumeRoots.Count = 0) or not SameDesktopUser then Exit;
-  ProgramPath := ExpandConstant('{app}\AstralStation.Monitor.exe');
-  if CompareText(GetSHA256OfFile(ProgramPath), '{#MonitorDigest}') <> 0 then Exit;
-  for I := 0 to ResumeRoots.Count - 1 do
-    if not ExecAsOriginalUser(ProgramPath, '--data-dir "' + ResumeRoots[I] + '"',
-      ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code) then begin
-      Log('Monitor restart: ' + SysErrorMessage(Code));
-      if not WizardSilent then MsgBox('无法恢复后台监测。' + SysErrorMessage(Code), mbError, MB_OK);
+  if (StoppedMonitors.Count = 0) or not SameDesktopUser then Exit;
+  for I := 0 to StoppedMonitors.Count - 1 do begin
+    try
+      DataRoot := Copy(StoppedMonitors[I], 66, MaxInt);
+      ProgramPath := ExpandConstant('{app}\AstralStation.Monitor.exe');
+      Digest := '{#MonitorDigest}';
+      if Rollback then Digest := Copy(StoppedMonitors[I], 1, 64);
+      if not MatchesMonitor(ProgramPath, Digest) then begin
+        ProgramPath := ExpandConstant('{app}\Monitor\AstralStation.Monitor.exe');
+        if not Rollback or not MatchesMonitor(ProgramPath, Digest) then begin
+          Log('Monitor restart skipped: image missing or changed.');
+          Continue;
+        end;
+      end;
+      if not ExecAsOriginalUser(ProgramPath, '--data-dir "' + DataRoot + '"',
+        ExtractFileDir(ProgramPath), SW_HIDE, ewNoWait, Code) then begin
+        Log('Monitor restart: ' + SysErrorMessage(Code));
+        if not WizardSilent then MsgBox('无法恢复后台监测。' + SysErrorMessage(Code), mbError, MB_OK);
+      end;
+    except
+      Log('Monitor restart: ' + GetExceptionMessage);
     end;
+  end;
+  StoppedMonitors.Clear;
+end;
+
+procedure DeinitializeSetup;
+begin
+  if StoppedMonitors <> nil then begin
+    ResumeMonitoring(True);
+    StoppedMonitors.Free;
+  end;
+  if CheckedFiles <> nil then CheckedFiles.Free;
+  if ChangedFiles <> nil then ChangedFiles.Free;
 end;
 
 procedure NotifyShell(Event, Flags: Cardinal; Path: String; Unused: NativeInt);
@@ -860,7 +885,7 @@ begin
   RemoveAlphaFile('Microsoft.Web.WebView2.Core.Projection.dll', 'c0036e5306aa9758b6ce0c1b2da2aea9ac58ce2c2b328c52d15b22b720aeadf7');
   RemoveAlphaFile('Microsoft.WindowsAppRuntime.pri', '0ec8d17e6ce296ba51aa539f8f3fc1b93b8bb53c20c82ba440f07e5cd1ce081e');
   if SameDesktopUser then UpdateMonitorLogin;
-  ResumeMonitoring;
+  ResumeMonitoring(False);
   if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = '10.8') or
      (PreviousVersion = 'Release') then begin
 #include "AlphaFiles.iss"

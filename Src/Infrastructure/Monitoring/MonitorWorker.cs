@@ -36,15 +36,19 @@ internal sealed class MonitorWorker(string root, string executable)
                     if (self.User is null || self.User != server.User) return 12;
                 var identity = SteamBridge.Identity(pid);
                 if (identity is null || !workers.Contains(identity)) return 0;
+                // Bind rollback to the image of the verified running process.
+                string digest;
+                using (var image = File.OpenRead(identity.Path))
+                    digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image));
                 using var send = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 await pipe.WriteAsync(new byte[] { 2 }, send.Token);
                 var reply = await JsonSerializer.DeserializeAsync<MonitorStatus>(pipe, cancellationToken: send.Token);
                 if (reply?.ProcessId != pid) return 13;
-                Console.WriteLine(dataRoot);
                 using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 try { await worker.WaitForExitAsync(wait.Token); }
                 catch (OperationCanceledException) { return 14; }
                 if (worker.ExitCode != 0) return 15;
+                Console.WriteLine($"{digest}|{dataRoot}");
                 workers.Remove(identity);
                 return 0;
             }
