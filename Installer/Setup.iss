@@ -25,8 +25,9 @@ VersionInfoProductTextVersion={#DisplayVersion}
 DefaultDirName={code:InitialDirectory}
 UsePreviousAppDir=no
 DisableDirPage=no
-DisableWelcomePage=no
-DisableReadyPage=no
+DisableWelcomePage=yes
+DisableReadyPage=yes
+DirExistsWarning=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
@@ -50,6 +51,15 @@ RestartApplications=no
 AppMutex=Local\AstralStation.SteamLaunch.4732690
 
 
+[Messages]
+WizardSelectDir=安装星间驿站
+SelectDirDesc={#DisplayVersion}
+SelectDirLabel3=安装位置
+SelectDirBrowseLabel=
+FinishedHeadingLabel=安装完成
+FinishedLabel=星间驿站 {#DisplayVersion}
+FinishedLabelNoIcons=星间驿站 {#DisplayVersion}
+
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
@@ -63,17 +73,34 @@ Root: HKA; Subkey: "Software\AstralStation"; ValueType: string; ValueName: "Inst
 Name: "{autoprograms}\星间驿站\星间驿站"; Filename: "{app}\AstralStation.exe"
 Name: "{autoprograms}\星间驿站\卸载星间驿站"; Filename: "{uninstallexe}"
 
+[Run]
+Filename: "{app}\AstralStation.exe"; Description: "启动星间驿站"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: OfferLaunch
+Filename: "{app}\AstralStation.exe"; Description: "启动星间驿站"; Flags: postinstall nowait skipifsilent runasoriginaluser unchecked; Check: OfferOptionalLaunch
+
 [Code]
 const
   ProductKey = 'Software\AstralStation';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1';
 var
   PreviousDirectory: String;
+  Maintenance: TWizardPage;
+  RemoveButton: TNewButton;
+  WasRunning, LeavingSetup: Boolean;
   DeleteUserData: Boolean;
   ClosingProcesses: array of THandle;
   CloseRequestFailed: Boolean;
   InstallMode, PreviousVersion: String;
   CheckedFiles, ChangedFiles: TStringList;
+
+function OfferLaunch: Boolean;
+begin
+  Result := (PreviousDirectory = '') or WasRunning;
+end;
+
+function OfferOptionalLaunch: Boolean;
+begin
+  Result := not OfferLaunch;
+end;
 
 function NeedsFile(Relative, Expected: String): Boolean;
 var
@@ -179,6 +206,7 @@ begin
     SetLength(Path, Size);
     if CompareText(Path, ExpandConstant('{app}\AstralStation.exe')) = 0 then begin
       { The existing upgrade protocol saves running tasks and bypasses close-to-tray. }
+      WasRunning := True;
       if not PostMessage(Window, RegisterWindowMessage('AstralStation.Upgrade'), 0, 0) then
         CloseRequestFailed := True;
       Count := GetArrayLength(ClosingProcesses);
@@ -315,14 +343,6 @@ begin
   else if Comparison > 0 then InstallMode := '禁止降级';
 end;
 
-function InstallDescription: String;
-begin
-  Result := InstallMode;
-  if (InstallMode = '更新') and (PreviousVersion <> '') then
-    Result := Result + '：' + PreviousVersion + ' → {#DisplayVersion}'
-  else if InstallMode = '修复安装' then Result := '修复星间驿站 {#DisplayVersion}';
-end;
-
 function InitializeSetup: Boolean;
 var
   Personal, Machine: String;
@@ -374,19 +394,80 @@ begin
   else Result := ExpandConstant('{commonpf64}\AstralStation');
 end;
 
+function RegisteredUninstaller: String;
+var
+  Command, FileName, Base: String;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKA, UninstallKey, 'UninstallString', Command) then Exit;
+  FileName := RemoveQuotes(Command);
+  Base := ExtractFileName(FileName);
+  if not SameDirectory(ExtractFileDir(FileName), PreviousDirectory) or
+     (Length(Base) <> 12) or (CompareText(Copy(Base, 1, 5), 'unins') <> 0) or
+     (StrToIntDef(Copy(Base, 6, 3), -1) < 0) or (CompareText(ExtractFileExt(Base), '.exe') <> 0) then Exit;
+  if FileExists(FileName) and FileExists(ChangeFileExt(FileName, '.dat')) then Result := FileName;
+end;
+
+procedure StartRemoval(Sender: TObject);
+var
+  FileName: String;
+  Code: Integer;
+begin
+  FileName := RegisteredUninstaller;
+  if FileName = '' then begin
+    MsgBox('卸载记录缺失，请先更新或修复。', mbError, MB_OK);
+    Exit;
+  end;
+  if not Exec(FileName, '', ExpandConstant('{tmp}'), SW_SHOW, ewNoWait, Code) then begin
+    MsgBox(SysErrorMessage(Code), mbError, MB_OK);
+    Exit;
+  end;
+  LeavingSetup := True;
+  WizardForm.Close;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if LeavingSetup or (CurPageID = wpSelectDir) or (CurPageID = Maintenance.ID) then
+    Confirm := False;
+end;
+
 procedure InitializeWizard;
+var
+  Info: TNewStaticText;
+  Heading: String;
 begin
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
   ChangedFiles := TStringList.Create; ChangedFiles.Sorted := True;
   DetectInstallMode(PreviousDirectory);
+  Heading := '维护星间驿站';
+  if InstallMode = '更新' then Heading := '更新星间驿站';
+  if InstallMode = '禁止降级' then Heading := '已安装更高版本';
+  if InstallMode = '版本未知' then Heading := '无法确认已安装版本';
+  Maintenance := CreateCustomPage(wpSelectDir, Heading, '安装包版本    {#DisplayVersion}');
   if PreviousDirectory = '' then WizardForm.DirEdit.Text := NewInstallDirectory
   else WizardForm.DirEdit.Text := PreviousDirectory;
   WizardForm.DirEdit.OnChange := @DirectoryChanged;
-  if PreviousDirectory <> '' then begin
-    WizardForm.DirEdit.ReadOnly := True;
-    WizardForm.DirBrowseButton.Enabled := False;
-    WizardForm.WelcomeLabel2.Caption := InstallDescription + #13#10#13#10 + PreviousDirectory;
-  end;
+  Info := TNewStaticText.Create(Maintenance);
+  Info.Parent := Maintenance.Surface;
+  Info.AutoSize := False;
+  Info.WordWrap := True;
+  Info.SetBounds(0, ScaleY(10), Maintenance.SurfaceWidth, Maintenance.SurfaceHeight - ScaleY(12));
+  Info.Caption := '当前版本    ' + PreviousVersion + #13#10#13#10;
+  Info.Caption := Info.Caption + '安装位置    ' + PreviousDirectory;
+  RemoveButton := TNewButton.Create(WizardForm);
+  RemoveButton.Parent := WizardForm.NextButton.Parent;
+  RemoveButton.SetBounds(WizardForm.NextButton.Left - WizardForm.NextButton.Width - ScaleX(8), WizardForm.NextButton.Top,
+    WizardForm.NextButton.Width, WizardForm.NextButton.Height);
+  RemoveButton.Caption := '卸载(&U)';
+  RemoveButton.OnClick := @StartRemoval;
+  RemoveButton.Visible := False;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := ((PageID = wpSelectDir) and (PreviousDirectory <> '')) or
+    ((PageID = Maintenance.ID) and (PreviousDirectory = ''));
 end;
 
 procedure DeinitializeSetup;
@@ -397,16 +478,26 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = wpSelectDir then DirectoryChanged(nil);
-  if CurPageID = wpReady then begin
-    if InstallMode = '更新' then WizardForm.NextButton.Caption := '更新(&U)'
-    else if Pos('修复', InstallMode) = 1 then WizardForm.NextButton.Caption := '修复(&R)';
+  RemoveButton.Visible := False;
+  if CurPageID = wpSelectDir then begin
+    DirectoryChanged(nil);
+    WizardForm.NextButton.Caption := '安装(&I)';
   end;
-end;
-
-function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
-begin
-  Result := InstallDescription + NewLine + NewLine + MemoDirInfo + NewLine + MemoGroupInfo + MemoTasksInfo;
+  if CurPageID = Maintenance.ID then begin
+    WizardForm.BackButton.Visible := False;
+    if (InstallMode = '禁止降级') or (InstallMode = '版本未知') then begin
+      WizardForm.NextButton.Visible := False;
+      WizardForm.CancelButton.Caption := '关闭';
+    end else begin
+      RemoveButton.Visible := True;
+      if InstallMode = '更新' then WizardForm.NextButton.Caption := '更新(&I)'
+      else WizardForm.NextButton.Caption := '修复(&R)';
+    end;
+  end;
+  if (CurPageID = wpFinished) and (PreviousDirectory <> '') then begin
+    if InstallMode = '更新' then WizardForm.FinishedHeadingLabel.Caption := '更新完成'
+    else WizardForm.FinishedHeadingLabel.Caption := '修复完成';
+  end;
 end;
 
 function InsideOrEqual(Path, Root: String): Boolean;
@@ -421,7 +512,7 @@ var
   Selected: String;
 begin
   Result := True;
-  if CurPageID <> wpSelectDir then Exit;
+  if (CurPageID <> wpSelectDir) and (CurPageID <> Maintenance.ID) then Exit;
   Selected := Trim(WizardForm.DirEdit.Text);
   if Selected = '' then begin
     MsgBox('请手动选择安装目录。', mbError, MB_OK);
