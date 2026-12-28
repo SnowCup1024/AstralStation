@@ -23,14 +23,14 @@ VersionInfoVersion={#FileVersion}
 VersionInfoTextVersion={#DisplayVersion}
 VersionInfoProductTextVersion={#DisplayVersion}
 DefaultDirName={code:InitialDirectory}
-UsePreviousAppDir=yes
+UsePreviousAppDir=no
 DisableDirPage=no
 DisableWelcomePage=no
 DisableReadyPage=no
 DisableProgramGroupPage=yes
-PrivilegesRequired=admin
+PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
-UsePreviousPrivileges=yes
+UsePreviousPrivileges=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -48,7 +48,7 @@ SolidCompression=no
 CloseApplications=no
 RestartApplications=no
 AppMutex=Local\AstralStation.SteamLaunch.4732690
-SetupMutex=Local\AstralStation.Setup
+
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
@@ -64,6 +64,9 @@ Name: "{autoprograms}\星间驿站\星间驿站"; Filename: "{app}\AstralStation
 Name: "{autoprograms}\星间驿站\卸载星间驿站"; Filename: "{uninstallexe}"
 
 [Code]
+const
+  ProductKey = 'Software\AstralStation';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1';
 var
   PreviousDirectory: String;
   DeleteUserData: Boolean;
@@ -233,23 +236,39 @@ begin
   end;
 end;
 
-function InitialDirectory(Param: String): String;
-var
-  Registered: String;
-begin
-  Result := '';
-  { The standard AppId registration also covers a missing executable needing repair. }
-  if RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered) then
-    if DirExists(Registered) then begin Result := Registered; Exit; end;
-  if RegQueryStringValue(HKA, 'Software\AstralStation', 'InstallDir', Result) then
-    if not FileExists(AddBackslash(Result) + 'AstralStation.exe') and
-      not FileExists(AddBackslash(Result) + 'unins000.exe') then Result := '';
-end;
-
 function SameDirectory(Left, Right: String): Boolean;
 begin
   Result := (Left <> '') and (Right <> '') and
     (CompareText(RemoveBackslashUnlessRoot(ExpandFileName(Left)), RemoveBackslashUnlessRoot(ExpandFileName(Right))) = 0);
+end;
+
+function HasPayload(Directory: String): Boolean;
+var
+  Base: String;
+begin
+  Base := AddBackslash(Directory);
+  Result := (Directory <> '') and DirExists(Directory) and
+    (FileExists(Base + 'AstralStation.exe') or FileExists(Base + 'AstralStation.Monitor.exe') or
+     FileExists(Base + 'unins000.exe') or FileExists(Base + 'unins000.dat'));
+end;
+
+function RegisteredDirectory(Hive: Integer): String;
+var
+  Directory: String;
+begin
+  Result := '';
+  if not RegQueryStringValue(Hive, UninstallKey, 'InstallLocation', Directory) or
+     not HasPayload(Directory) then begin
+    if not RegQueryStringValue(Hive, ProductKey, 'InstallDir', Directory) or
+       not HasPayload(Directory) then Exit;
+  end;
+  Result := RemoveBackslashUnlessRoot(ExpandFileName(Directory));
+end;
+
+function InitialDirectory(Param: String): String;
+begin
+  Result := PreviousDirectory;
+  if Result = '' then Result := ExpandConstant('{commonpf64}\AstralStation');
 end;
 
 procedure DetectInstallMode(Directory: String);
@@ -261,36 +280,36 @@ begin
   InstallMode := '全新安装';
   PreviousVersion := '';
   if Directory = '' then Exit;
-  if RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'InstallLocation', Registered)
-     and SameDirectory(Directory, Registered) then
-    RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\AstralStation_is1', 'DisplayVersion', PreviousVersion);
-  if RegQueryStringValue(HKA, 'Software\AstralStation', 'InstallDir', Registered)
-     and SameDirectory(Directory, Registered) then
-    RegQueryStringValue(HKA, 'Software\AstralStation', 'InstallVersion', Numeric);
+  if not SameDirectory(Directory, PreviousDirectory) then Exit;
+  if RegQueryStringValue(HKA, UninstallKey, 'InstallLocation', Registered) and SameDirectory(Directory, Registered) then
+    RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', PreviousVersion);
+  if RegQueryStringValue(HKA, ProductKey, 'InstallDir', Registered) and SameDirectory(Directory, Registered) then
+    RegQueryStringValue(HKA, ProductKey, 'InstallVersion', Numeric);
 
   Exe := AddBackslash(Directory) + 'AstralStation.exe';
-  if (PreviousVersion = '') and ((Numeric = 'Release') or (Numeric = '10.8')) then
-    PreviousVersion := 'Alpha ' + Numeric;
-  if (PreviousVersion = '') and (Numeric = '') and not SameDirectory(Directory, PreviousDirectory)
-     and not FileExists(AddBackslash(Directory) + 'unins000.exe') then Exit;
   InstallMode := '修复安装';
   StrToVersion('{#FileVersion}', Current);
-  if GetPackedVersion(Exe, Installed) and (ComparePackedVersion(Installed, Current) > 0) then begin
+  if (PreviousVersion = '') and ((Numeric = 'Release') or (Numeric = '10.8')) then
+    PreviousVersion := 'Alpha ' + Numeric;
+
+  { Never downgrade a newer registered or actual binary. }
+  if StrToVersion(Numeric, Installed) and (ComparePackedVersion(Installed, Current) > 0) then begin
     InstallMode := '禁止降级';
     Exit;
   end;
-  if (Pos('Alpha ', PreviousVersion) = 1) or (Numeric = 'Release') or (Numeric = '10.8') then begin
-    InstallMode := '更新';
-    Exit;
-  end;
-  { Prefer the registered number even when the executable is missing or damaged. }
-  if not StrToVersion(Numeric, Installed) then begin
-    if not GetPackedVersion(Exe, Installed) then begin
-      if (PreviousVersion <> '') and (PreviousVersion <> '{#DisplayVersion}') then
-        InstallMode := '版本未知';
-      Exit;
+  if not GetPackedVersion(Exe, Installed) then begin
+    if Pos('Alpha ', PreviousVersion) = 1 then begin InstallMode := '更新'; Exit; end;
+    if not StrToVersion(Numeric, Installed) then begin
+      Numeric := PreviousVersion;
+      if Pos('v', Numeric) = 1 then Delete(Numeric, 1, 1);
+      StringChangeEx(Numeric, ' Beta ', '.', True);
+      if not StrToVersion(Numeric, Installed) then begin
+        if PreviousVersion <> '{#DisplayVersion}' then InstallMode := '版本未知';
+        Exit;
+      end;
     end;
   end;
+  if PreviousVersion = '' then PreviousVersion := VersionToStr(Installed);
   Comparison := ComparePackedVersion(Installed, Current);
   if Comparison < 0 then InstallMode := '更新'
   else if Comparison > 0 then InstallMode := '禁止降级';
@@ -305,10 +324,37 @@ begin
 end;
 
 function InitializeSetup: Boolean;
+var
+  Personal, Machine: String;
+  Choice, Code: Integer;
 begin
-  Result := not WizardSilent;
-  if not Result then
-    MsgBox('请交互式运行安装器，选择安装目录并确认后安装。', mbError, MB_OK);
+  Result := False;
+  if WizardSilent then Exit;
+  Machine := RegisteredDirectory(HKLM);
+  if IsAdminInstallMode then PreviousDirectory := Machine
+  else begin
+    Personal := RegisteredDirectory(HKCU);
+    { Early machine installs kept a second, user-scoped InstallDir. }
+    if SameDirectory(Personal, Machine) then Personal := '';
+    if (Personal <> '') and (Machine <> '') then begin
+      Choice := TaskDialogMsgBox('选择要维护的安装', '', mbConfirmation, MB_YESNOCANCEL, ['当前用户 · ' + Personal, '所有用户 · ' + Machine, '取消'], 0);
+      if Choice = IDCANCEL then Exit;
+      if Choice = IDNO then Personal := '';
+    end;
+    if Personal = '' then begin
+      { Let Setup request elevation only after inspecting the original user's registration. }
+      if not ShellExec('open', ExpandConstant('{srcexe}'), '/ALLUSERS', '', SW_SHOW, ewNoWait, Code) then
+        MsgBox(SysErrorMessage(Code), mbError, MB_OK);
+      Exit;
+    end;
+    PreviousDirectory := Personal;
+  end;
+  if CheckForMutexes('Local\AstralStation.Setup') then begin
+    MsgBox('另一个安装程序正在运行。', mbError, MB_OK);
+    Exit;
+  end;
+  CreateMutex('Local\AstralStation.Setup');
+  Result := True;
 end;
 
 procedure DirectoryChanged(Sender: TObject);
@@ -332,7 +378,6 @@ procedure InitializeWizard;
 begin
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
   ChangedFiles := TStringList.Create; ChangedFiles.Sorted := True;
-  PreviousDirectory := InitialDirectory('');
   DetectInstallMode(PreviousDirectory);
   if PreviousDirectory = '' then WizardForm.DirEdit.Text := NewInstallDirectory
   else WizardForm.DirEdit.Text := PreviousDirectory;
@@ -426,6 +471,10 @@ begin
   end;
   if (PreviousDirectory <> '') and not SameDirectory(PreviousDirectory, ExpandConstant('{app}')) then begin
     Result := '原安装位置已更改，请重新打开安装包。';
+    Exit;
+  end;
+  if (PreviousDirectory = '') and HasPayload(ExpandConstant('{app}')) then begin
+    Result := '目录中已有未登记的程序，请选择其他目录。';
     Exit;
   end;
   Result := PrepareApplication(False);
