@@ -63,7 +63,7 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 
 Windows x64 上使用 global.json 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。编译器放入 PATH 或 .build/Tools/Inno，也可传入 -InnoCompiler 指定路径。在仓库根目录执行 [Scripts/Build.ps1](Scripts/Build.ps1)，输出到 .build/<标签>/AstralStation-<标签>-Setup.exe。
 
-构建脚本在 Stage 中检查两个程序的四段版本与安装包显示版本，通过后替换同名安装包。主程序与同目录的独立后台各自打为单文件。主程序启动时由 .NET 解压 WinUI 资源，定位安装目录使用实际进程路径。Steam 启动选项需重新复制。Inno Setup 另行生成卸载程序及数据文件。
+构建脚本在 Stage 中检查两个程序的四段版本与安装包显示版本，通过后替换同名安装包。主程序与同目录的独立后台各自打为单文件。主程序启动时由 .NET 解压 WinUI 资源，定位安装目录使用实际进程路径。Steam 启动选项需重新复制。Inno Setup 另行生成卸载程序及数据文件。安装包采用 LZMA2 普通级别固实压缩，字典为 64 MiB。打包时先放置由后台程序复用的 Prepare.exe，再放置主程序，避免更新准备阶段先解压主程序。两个程序均自带 .NET，主程序另含 Windows App SDK，安装、更新和修复不依赖联网下载。
 
 升级成功后按 Installer/AlphaFiles.iss 清理已知旧文件，运行库内容不符、文件被占用或路径经过链接时保留。清单由 Alpha 两版共用的 win-x64 发布项目项生成。
 

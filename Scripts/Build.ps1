@@ -53,7 +53,8 @@ try {
     $fileList = Join-Path $buildRoot 'Stage/Files.iss'
     $entries = [Collections.Generic.List[string]]::new()
     $entries.Add('[Files]')
-    foreach ($relative in 'AstralStation.exe', 'AstralStation.Monitor.exe') {
+    # ExtractTemporaryFile needs Prepare.exe before installation. Keep it first in the solid stream.
+    foreach ($relative in 'AstralStation.Monitor.exe', 'AstralStation.exe') {
         $file = Get-Item -LiteralPath (Join-Path $stage $relative)
         if ($file.VersionInfo.ProductVersion -ne $version.ToString()) {
             throw "程序版本与 Version.props 不一致：$relative"
