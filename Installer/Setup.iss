@@ -834,11 +834,31 @@ begin
     end;
 end;
 
+procedure NotifyShell(Event, Flags: Cardinal; Path: String; Unused: NativeInt);
+  external 'SHChangeNotify@shell32.dll stdcall';
+
+procedure RefreshInstalledIcons;
+begin
+  { SHCNE_UPDATEITEM, SHCNF_PATHW. Leave the system icon cache intact. }
+  NotifyShell($2000, 5, ExpandConstant('{app}\AstralStation.exe'), 0);
+  NotifyShell($2000, 5, ExpandConstant('{app}\AstralStation.Monitor.exe'), 0);
+  NotifyShell($2000, 5, ExpandConstant('{uninstallexe}'), 0);
+  NotifyShell($2000, 5, ExpandConstant('{autoprograms}\星间驿站\星间驿站.lnk'), 0);
+  NotifyShell($2000, 5, ExpandConstant('{autoprograms}\星间驿站\卸载星间驿站.lnk'), 0);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssDone then
     RegWriteStringValue(HKA, UninstallKey, 'UninstallString', ExpandConstant('"{uninstallexe}" /SILENT /ASKDATA'));
-  if (CurStep <> ssPostInstall) or (PreviousDirectory = '') then Exit;
+  if CurStep <> ssPostInstall then Exit;
+  RefreshInstalledIcons;
+  if PreviousDirectory = '' then Exit;
+  { These Alpha files also survived upgrades to early Beta builds. }
+  RemoveAlphaFile('Microsoft.UI.pri', '2c52b19dbb0ccc2702883938fb2c1221b303046e4eab20c5f7859062da457a5d');
+  RemoveAlphaFile('Microsoft.UI.Xaml.Controls.pri', '304f09338fd6dc69edd6d0225896a4b50edc57d712e3528e148a795bb5a20e07');
+  RemoveAlphaFile('Microsoft.Web.WebView2.Core.Projection.dll', 'c0036e5306aa9758b6ce0c1b2da2aea9ac58ce2c2b328c52d15b22b720aeadf7');
+  RemoveAlphaFile('Microsoft.WindowsAppRuntime.pri', '0ec8d17e6ce296ba51aa539f8f3fc1b93b8bb53c20c82ba440f07e5cd1ce081e');
   if SameDesktopUser then UpdateMonitorLogin;
   ResumeMonitoring;
   if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = '10.8') or

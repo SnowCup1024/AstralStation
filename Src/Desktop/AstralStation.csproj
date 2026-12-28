@@ -5,6 +5,8 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>AstralStation</RootNamespace>
     <AssemblyName>AstralStation</AssemblyName>
+    <AssemblyTitle>星间驿站</AssemblyTitle>
+    <Product>星间驿站</Product>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <ApplicationIcon>Assets/App.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
