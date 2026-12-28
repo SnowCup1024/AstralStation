@@ -63,9 +63,10 @@ try {
         $digest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($relative -eq 'AstralStation.exe') {
             $entries.Add(('#define AppDigest "{0}"' -f $digest))
+        } else {
+            $entries.Add(('#define MonitorDigest "{0}"' -f $digest))
             $entries.Add(('Source: "{0}"; DestDir: "{{tmp}}"; DestName: "Prepare.exe"; Flags: dontcopy' -f $file.FullName))
         }
-        else { $entries.Add(('#define MonitorDigest "{0}"' -f $digest)) }
         $argument = $relative.Replace("'", "''")
         $entries.Add(('Source: "{0}"; DestDir: "{1}"; Flags: ignoreversion; Check: NeedsFile(''{2}'', ''{3}'')' -f $file.FullName, $destination, $argument, $digest))
     }

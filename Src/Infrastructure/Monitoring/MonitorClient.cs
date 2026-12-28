@@ -80,8 +80,7 @@ public sealed partial class MonitorClient(string root)
         {
             if (args[1] == "--installer-prepare")
             {
-                SteamBridge.RequireIdle();
-                StopForInstaller(Environment.CurrentDirectory).GetAwaiter().GetResult();
+                Environment.ExitCode = StopForInstaller(Environment.CurrentDirectory).GetAwaiter().GetResult();
                 return true;
             }
             if (args[1] != "--uninstall-dialog") return false;
@@ -103,18 +102,33 @@ public sealed partial class MonitorClient(string root)
                 Arguments = "/SILENT /ASKDATA"
             });
         }
-        catch { Environment.ExitCode = 1; }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"{ex.GetType().Name} (0x{ex.HResult:X8})");
+            Environment.ExitCode = 1;
+        }
         return true;
     }
 
-    public static async Task StopForInstaller(string? installation = null)
+    private static async Task<int> StopForInstaller(string folder)
     {
+        if (SteamBridge.Running) return 10;
+        var desktop = SteamBridge.Find(Path.Combine(folder, "AstralStation.exe"));
+        if (desktop.Uncertain || desktop.Processes.Any(p => p.Id != Environment.ProcessId)) return 11;
+        var paths = new[] { Path.Combine(folder, "AstralStation.Monitor.exe"),
+            Path.Combine(folder, "Monitor", "AstralStation.Monitor.exe") };
+        var workers = new HashSet<ProcessIdentity>();
+        foreach (var path in paths)
+        {
+            var found = SteamBridge.Find(path);
+            if (found.Uncertain) return 12;
+            workers.UnionWith(found.Processes.Where(p => p.Id != Environment.ProcessId));
+        }
+        if (workers.Count == 0) return 0;
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MonitorData.DefaultRoot };
         using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
         {
-            string folder = installation ?? Path.GetDirectoryName(Executable)!;
-            string[] prefixes = [DesktopHost.Quote(Path.Combine(folder, "AstralStation.Monitor.exe")) + " --data-dir ",
-                DesktopHost.Quote(Path.Combine(folder, "Monitor", "AstralStation.Monitor.exe")) + " --data-dir "];
+            string[] prefixes = paths.Select(path => DesktopHost.Quote(path) + " --data-dir ").ToArray();
             foreach (string name in key?.GetValueNames() ?? [])
             {
                 if (!name.StartsWith("AstralStation.Monitor-", StringComparison.Ordinal) || key!.GetValue(name) is not string command
@@ -125,6 +139,18 @@ public sealed partial class MonitorClient(string root)
                 if (Path.IsPathFullyQualified(candidate) && DesktopHost.Quote(candidate) == argument && MonitorData.Identity(candidate) == name) roots.Add(candidate);
             }
         }
-        foreach (string dataRoot in roots) await new MonitorWorker(dataRoot, Executable).Stop();
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        foreach (string dataRoot in roots)
+        {
+            if (workers.Count == 0) break;
+            int result = await MonitorWorker.StopInstalled(dataRoot, workers);
+            if (result != 0) return result;
+        }
+        foreach (var path in paths)
+        {
+            var remaining = SteamBridge.Find(path);
+            if (remaining.Uncertain || remaining.Processes.Any(p => p.Id != Environment.ProcessId)) return 13;
+        }
+        return 0;
     }
 }

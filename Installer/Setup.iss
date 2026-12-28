@@ -93,9 +93,9 @@ var
   WasRunning, LeavingSetup: Boolean;
   DeleteUserData, InteractiveRemoval: Boolean;
   ClosingProcesses: array of THandle;
-  CloseRequestFailed: Boolean;
+  CloseRequestFailed, SaveFailed: Boolean;
   InstallMode, PreviousVersion: String;
-  CheckedFiles, ChangedFiles: TStringList;
+  CheckedFiles, ChangedFiles, ResumeRoots: TStringList;
 
 function OfferLaunch: Boolean;
 begin
@@ -246,10 +246,11 @@ begin
   end;
 end;
 
-function PrepareApplication(Uninstalling: Boolean): String;
+function TryPrepare(Uninstalling: Boolean): String;
 var
   I, Code: Integer;
   Command: String;
+  Output: TExecOutput;
 begin
   Result := '';
   if CheckForMutexes('Local\AstralStation.SteamLaunch.4732690') then begin
@@ -273,14 +274,50 @@ begin
   if Uninstalling then begin
     Command := TrustedHelper;
     if Command = '' then Exit;
-    if not Exec(Command, '--installer-prepare', ExpandConstant('{app}'), SW_HIDE,
-      ewWaitUntilTerminated, Code) or (Code <> 0) then Result := '后台尚未安全退出，请稍后重试。';
-  end else if PreviousDirectory <> '' then begin
-    if not FileExists(ExpandConstant('{tmp}\Prepare.exe')) then ExtractTemporaryFile('Prepare.exe');
-    if not Exec(ExpandConstant('{tmp}\Prepare.exe'), '--installer-prepare',
-      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      Result := '后台尚未安全退出，请检查记录保存情况后重试。';
+  end else begin
+    if PreviousDirectory = '' then Exit;
+    Command := ExpandConstant('{tmp}\Prepare.exe');
+    if not FileExists(Command) then ExtractTemporaryFile('Prepare.exe');
   end;
+  if not ExecAndCaptureOutput(Command, '--installer-prepare', ExpandConstant('{app}'),
+    SW_HIDE, ewWaitUntilTerminated, Code, Output) then begin
+    Result := '无法启动退出助手。' + SysErrorMessage(Code);
+    Exit;
+  end;
+  Log(Format('AstralStation: prepare exit=%d', [Code]));
+  for I := 0 to GetArrayLength(Output.StdErr) - 1 do Log(Output.StdErr[I]);
+  if not Uninstalling then
+    for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+      if (ExtractFileDrive(Output.StdOut[I]) <> '') and (Pos('"', Output.StdOut[I]) = 0) and
+        (ResumeRoots.IndexOf(Output.StdOut[I]) < 0) then ResumeRoots.Add(Output.StdOut[I]);
+  case Code of
+    0: Result := '';
+    10: Result := 'Steam 计时仍在进行，请稍后重试。';
+    11: Result := '星间驿站仍在运行，请先处理程序中的弹窗。';
+    12: Result := '无法验证后台进程或访问权限，请使用启动后台的账户重试。';
+    13: Result := '后台监测程序未响应。';
+    14: Result := '后台仍在保存记录，请稍后重试。';
+    15: begin
+      SaveFailed := True;
+      Result := '后台退出时未能保存记录，请检查数据目录权限后重新运行。';
+    end;
+  else
+    Result := Format('退出助手运行失败（%d）。', [Code]);
+  end;
+end;
+
+function PrepareApplication(Uninstalling: Boolean): String;
+begin
+  repeat
+    if SaveFailed then begin Result := '请检查后台记录后重新运行。'; Exit; end;
+    Result := TryPrepare(Uninstalling);
+    if Result = '' then Exit;
+    Log(Result);
+    if SaveFailed then Exit;
+    if Uninstalling then begin
+      if not InteractiveRemoval then Exit;
+    end else if WizardSilent then Exit;
+  until MsgBox(Result, mbError, MB_RETRYCANCEL) <> IDRETRY;
 end;
 
 function SameDirectory(Left, Right: String): Boolean;
@@ -478,6 +515,7 @@ procedure InitializeWizard;
 var
   Heading: String;
 begin
+  ResumeRoots := TStringList.Create;
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
   ChangedFiles := TStringList.Create; ChangedFiles.Sorted := True;
   DetectInstallMode(PreviousDirectory);
@@ -520,6 +558,7 @@ end;
 
 procedure DeinitializeSetup;
 begin
+  if ResumeRoots <> nil then ResumeRoots.Free;
   if CheckedFiles <> nil then CheckedFiles.Free;
   if ChangedFiles <> nil then ChangedFiles.Free;
 end;
@@ -779,12 +818,29 @@ begin
         Log('Could not update monitor startup registration.');
 end;
 
+procedure ResumeMonitoring;
+var
+  I, Code: Integer;
+  ProgramPath: String;
+begin
+  if (ResumeRoots.Count = 0) or not SameDesktopUser then Exit;
+  ProgramPath := ExpandConstant('{app}\AstralStation.Monitor.exe');
+  if CompareText(GetSHA256OfFile(ProgramPath), '{#MonitorDigest}') <> 0 then Exit;
+  for I := 0 to ResumeRoots.Count - 1 do
+    if not ExecAsOriginalUser(ProgramPath, '--data-dir "' + ResumeRoots[I] + '"',
+      ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code) then begin
+      Log('Monitor restart: ' + SysErrorMessage(Code));
+      if not WizardSilent then MsgBox('无法恢复后台监测。' + SysErrorMessage(Code), mbError, MB_OK);
+    end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssDone then
     RegWriteStringValue(HKA, UninstallKey, 'UninstallString', ExpandConstant('"{uninstallexe}" /SILENT /ASKDATA'));
   if (CurStep <> ssPostInstall) or (PreviousDirectory = '') then Exit;
   if SameDesktopUser then UpdateMonitorLogin;
+  ResumeMonitoring;
   if (Pos('Alpha ', PreviousVersion) = 1) or (PreviousVersion = '10.8') or
      (PreviousVersion = 'Release') then begin
 #include "AlphaFiles.iss"

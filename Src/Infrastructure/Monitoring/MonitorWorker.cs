@@ -1,6 +1,9 @@
 using AstralStation.Monitoring;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 using System.Text.Json;
 
 namespace AstralStation.Services;
@@ -8,6 +11,54 @@ namespace AstralStation.Services;
 // Only the client coordinates settings and login registration. This type owns transport and process control.
 internal sealed class MonitorWorker(string root, string executable)
 {
+    [DllImport("kernel32.dll")]
+    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out int pid);
+    [DllImport("advapi32.dll")]
+    private static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+
+    // UAC can change the token owner. Match the actual user SID and the installed
+    // process (session, image and creation time) before sending the stop command.
+    public static async Task<int> StopInstalled(string dataRoot, HashSet<ProcessIdentity> workers)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            using var pipe = new NamedPipeClientStream(".", MonitorData.Identity(dataRoot),
+                PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+            try
+            {
+                await pipe.ConnectAsync(1500);
+                if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out int pid)) return 12;
+                using var worker = Process.GetProcessById(pid);
+                if (!OpenProcessToken(worker.SafeHandle, 8, out var token)) return 12;
+                using (token)
+                using (var server = new WindowsIdentity(token.DangerousGetHandle()))
+                using (var self = WindowsIdentity.GetCurrent())
+                    if (self.User is null || self.User != server.User) return 12;
+                var identity = SteamBridge.Identity(pid);
+                if (identity is null || !workers.Contains(identity)) return 0;
+                using var send = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await pipe.WriteAsync(new byte[] { 2 }, send.Token);
+                var reply = await JsonSerializer.DeserializeAsync<MonitorStatus>(pipe, cancellationToken: send.Token);
+                if (reply?.ProcessId != pid) return 13;
+                Console.WriteLine(dataRoot);
+                using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                try { await worker.WaitForExitAsync(wait.Token); }
+                catch (OperationCanceledException) { return 14; }
+                if (worker.ExitCode != 0) return 15;
+                workers.Remove(identity);
+                return 0;
+            }
+            catch (UnauthorizedAccessException) { return 12; }
+            catch (System.ComponentModel.Win32Exception) { return 12; }
+            catch (TimeoutException) { if (attempt == 1) return 0; } // A different data root may be active.
+            catch (Exception ex) when (ex is IOException or JsonException or OperationCanceledException)
+            {
+                if (attempt == 1) return 13;
+            }
+        }
+        return 13;
+    }
+
     public async Task<MonitorStatus?> Status()
     {
         try { return await Send(1); }
