@@ -45,12 +45,16 @@ SetupIconFile={#AppIcon}
 UninstallDisplayIcon={app}\AstralStation.exe
 UninstallDisplayName=星间驿站
 WizardStyle=modern
+WizardSizePercent=100,100
 Compression=lzma2/normal
 SolidCompression=no
 CloseApplications=no
 RestartApplications=no
 AppMutex=Local\AstralStation.SteamLaunch.4732690
 SetupMutex=Local\AstralStation.Setup
+
+[LangOptions]
+DialogFontSize=10
 
 [Messages]
 WizardSelectDir=安装星间驿站
@@ -447,9 +451,31 @@ begin
     Confirm := False;
 end;
 
+procedure AddDetail(Row: Integer; Title, Value: String);
+var
+  LabelText, Detail: TNewStaticText;
+begin
+  LabelText := TNewStaticText.Create(Maintenance);
+  LabelText.Parent := Maintenance.Surface;
+  LabelText.Caption := Title;
+  LabelText.SetBounds(0, ScaleY(6 + Row * 29), ScaleX(85), ScaleY(23));
+  Detail := TNewStaticText.Create(Maintenance);
+  Detail.Parent := Maintenance.Surface;
+  Detail.AutoSize := False;
+  Detail.ShowAccelChar := False;
+  Detail.WordWrap := True;
+  Detail.SetBounds(ScaleX(96), LabelText.Top, Maintenance.SurfaceWidth - ScaleX(96),
+    Maintenance.SurfaceHeight - LabelText.Top);
+  if Row = 2 then Detail.Anchors := [akLeft, akTop, akRight, akBottom]
+  else begin
+    Detail.Height := ScaleY(25);
+    Detail.Anchors := [akLeft, akTop, akRight];
+  end;
+  Detail.Caption := Value;
+end;
+
 procedure InitializeWizard;
 var
-  Info: TNewStaticText;
   Heading: String;
 begin
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
@@ -460,21 +486,27 @@ begin
   if InstallMode = '更新' then Heading := '更新星间驿站';
   if InstallMode = '禁止降级' then Heading := '已安装更高版本';
   if InstallMode = '版本未知' then Heading := '无法确认已安装版本';
-  Maintenance := CreateCustomPage(wpSelectDir, Heading, '安装包版本    {#DisplayVersion}');
+  WizardForm.BorderStyle := bsSizeable;
+  WizardForm.ClientHeight := WizardForm.ClientHeight - ScaleY(50);
+  WizardForm.Constraints.MinWidth := WizardForm.Width;
+  WizardForm.Constraints.MinHeight := WizardForm.Height;
+  WizardForm.WizardSmallBitmapImage.Visible := False;
+  WizardForm.PageNameLabel.Font.Size := 13;
+  WizardForm.PageNameLabel.Height := ScaleY(25);
+  WizardForm.PageDescriptionLabel.Top := WizardForm.PageNameLabel.Top + ScaleY(26);
+  Maintenance := CreateCustomPage(wpSelectDir, Heading, '');
   if PreviousDirectory = '' then WizardForm.DirEdit.Text := NewInstallDirectory
   else WizardForm.DirEdit.Text := PreviousDirectory;
   WizardForm.DirEdit.OnChange := @DirectoryChanged;
-  Info := TNewStaticText.Create(Maintenance);
-  Info.Parent := Maintenance.Surface;
-  Info.AutoSize := False;
-  Info.WordWrap := True;
-  Info.SetBounds(0, ScaleY(10), Maintenance.SurfaceWidth, Maintenance.SurfaceHeight - ScaleY(12));
-  Info.Caption := '当前版本    ' + PreviousVersion + #13#10#13#10;
-  Info.Caption := Info.Caption + '安装位置    ' + PreviousDirectory;
+  AddDetail(0, '当前版本', PreviousVersion);
+  if InstallMode = '更新' then AddDetail(1, '更新版本', '{#DisplayVersion}')
+  else AddDetail(1, '安装包版本', '{#DisplayVersion}');
+  AddDetail(2, '安装位置', PreviousDirectory);
   RemoveButton := TNewButton.Create(WizardForm);
   RemoveButton.Parent := WizardForm.NextButton.Parent;
   RemoveButton.SetBounds(WizardForm.NextButton.Left - WizardForm.NextButton.Width - ScaleX(8), WizardForm.NextButton.Top,
     WizardForm.NextButton.Width, WizardForm.NextButton.Height);
+  RemoveButton.Anchors := [akRight, akBottom];
   RemoveButton.Caption := '卸载(&U)';
   RemoveButton.OnClick := @StartRemoval;
   RemoveButton.Visible := False;
@@ -505,7 +537,7 @@ begin
       WizardForm.NextButton.Visible := False;
       WizardForm.CancelButton.Caption := '关闭';
     end else begin
-      RemoveButton.Visible := True;
+      RemoveButton.Visible := InstallMode = '修复安装';
       if InstallMode = '更新' then WizardForm.NextButton.Caption := '更新(&I)'
       else WizardForm.NextButton.Caption := '修复(&R)';
     end;
@@ -627,11 +659,10 @@ begin
     ConfirmButton.SetBounds(CancelButton.Left - ScaleX(84), CancelButton.Top, ScaleX(76), ScaleY(26));
     ConfirmButton.Caption := '卸载';
     ConfirmButton.ModalResult := mrOk;
-    if not Purge.Visible then begin
-      Form.ClientHeight := Form.ClientHeight - ScaleY(28);
-      ConfirmButton.Top := ScaleY(46);
-      CancelButton.Top := ConfirmButton.Top;
-    end;
+    if Purge.Visible then CancelButton.Top := Purge.Top + Purge.Height + ScaleY(14)
+    else CancelButton.Top := Keep.Top + Keep.Height + ScaleY(14);
+    ConfirmButton.Top := CancelButton.Top;
+    Form.ClientHeight := CancelButton.Top + CancelButton.Height + ScaleY(14);
     repeat
       Keep.Checked := True;
       Form.ActiveControl := CancelButton;
