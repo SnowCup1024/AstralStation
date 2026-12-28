@@ -15,6 +15,7 @@ public sealed partial class MonitorClient
         {
             var previous = ReadConfig();
             if (automatic && (!Installation.Installed || !ShouldEnableSteamLink(previous))) return false;
+            if (automatic && !previous.Enabled && File.Exists(MonitorData.ConfigPath(root))) return false;
             if (enabled && !Installation.Installed) throw new InvalidOperationException("请先安装星间驿站，再启用时长联动。");
             var next = JsonSerializer.Deserialize<MonitorConfig>(JsonSerializer.Serialize(previous))!;
             if (enabled)
@@ -42,7 +43,10 @@ public sealed partial class MonitorClient
             using var registry = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
             string? command = registry.GetValue(Identity) as string;
             MonitorData.SaveConfig(root, next);
-            try { RegisterLogin(); await worker.Start(); }
+            try
+            {
+                if (enabled && (!automatic || !previous.Enabled)) { RegisterLogin(); await worker.Start(); }
+            }
             catch
             {
                 MonitorData.SaveConfig(root, previous);

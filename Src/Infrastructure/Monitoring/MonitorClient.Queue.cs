@@ -9,14 +9,15 @@ public sealed partial class MonitorClient
     public Task<List<LaunchTask>> FindRecommendations(CancellationToken token = default)
         => Task.Run(() => Recommendations.Detect(token, monitoring: true, steamConfig: SteamConfigPath), token);
     public Task SyncRecommendations(List<LaunchTask> recommendations) => SyncQueue(QueueTasks(), recommendations);
-    public async Task SyncQueue(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations = null)
+    // Only the first populated configuration may opt into monitoring during sync.
+    public async Task<bool> SyncQueue(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations = null)
     {
         await lifecycle.WaitAsync();
-        try { SyncCore(tasks, recommendations); }
+        try { return SyncCore(tasks, recommendations); }
         finally { lifecycle.Release(); }
     }
 
-    private void SyncCore(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations)
+    private bool SyncCore(IReadOnlyList<LaunchTask> tasks, IReadOnlyList<LaunchTask>? recommendations)
     {
         bool first = !File.Exists(MonitorData.ConfigPath(root));
         var config = MonitorData.ReadConfig(root);
@@ -54,8 +55,10 @@ public sealed partial class MonitorClient
             }
         }
         config.Games = next;
-        if (first && next.Count > 0) config.Enabled = true;
-        if ((first && next.Count > 0) || before != JsonSerializer.Serialize(next)) MonitorData.SaveConfig(root, config);
+        bool initialized = first && next.Count > 0;
+        if (initialized) config.Enabled = true;
+        if (initialized || before != JsonSerializer.Serialize(next)) MonitorData.SaveConfig(root, config);
+        return initialized;
     }
     public MonitorConfig ReadConfig() => MonitorData.ReadConfig(root);
     public static MonitorGame RecommendedGame(LaunchTask task, int resetSeconds, string? id = null)

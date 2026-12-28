@@ -104,7 +104,7 @@ public sealed partial class MainWindow : Window
         Root.Loaded += async (_, _) =>
         {
             session.Start(); if (background && session.Store.Settings.Tray) desktop.Minimize();
-            await SyncMonitoringAsync();
+            await SyncMonitoringAsync(startup: true);
             if (closed) return;
             await ScanRecommendedMonitoring();
             if (closed) return;
@@ -113,12 +113,12 @@ public sealed partial class MainWindow : Window
         };
     }
     private async void SyncMonitoring() => await SyncMonitoringAsync();
-    private async Task SyncMonitoringAsync()
+    private async Task SyncMonitoringAsync(bool startup = false)
     {
         try
         {
-            if (session.Store.Error is null) await monitor.SyncQueue(session.Store.Tasks);
-            await monitor.EnsureStarted();
+            bool initialized = session.Store.Error is null && await monitor.SyncQueue(session.Store.Tasks);
+            if (!closed && (startup || initialized)) await monitor.EnsureStarted();
         }
         catch (Exception ex) { await dialogs.Error("今日队列的进程监测同步失败：" + ex.Message); }
     }
@@ -128,8 +128,7 @@ public sealed partial class MainWindow : Window
         {
             var found = await monitor.FindRecommendations(recommendationScan.Token);
             if (closed || session.Store.Error is not null) return;
-            await monitor.SyncQueue(session.Store.Tasks, found);
-            await monitor.EnsureStarted();
+            if (await monitor.SyncQueue(session.Store.Tasks, found) && !closed) await monitor.EnsureStarted();
         }
         catch (OperationCanceledException) when (closed) { }
         catch (Exception ex) { if (!closed) await dialogs.Error("推荐游戏的进程监测同步失败：" + ex.Message); }

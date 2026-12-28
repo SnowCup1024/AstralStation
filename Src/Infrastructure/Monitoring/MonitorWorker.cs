@@ -74,12 +74,20 @@ internal sealed class MonitorWorker(string root, string executable)
     }
     public async Task Stop()
     {
-        var status = await Status(); if (status is null) return;
-        await Send(2);
+        var status = await Status();
+        if (status is null)
+        {
+            if (!Mutex.TryOpenExisting(@"Local\" + MonitorData.Identity(root), out var running)) return;
+            running.Dispose();
+            throw new IOException("后台监测未响应，请稍后重试。");
+        }
         try
         {
             using var worker = Process.GetProcessById(status.ProcessId);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            if (worker.HasExited) return;
+            _ = worker.SafeHandle; // Keep the exit code available even if shutdown is immediate.
+            if ((await Send(2))?.ProcessId != status.ProcessId) throw new IOException("后台进程已更改，请重试。");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await worker.WaitForExitAsync(timeout.Token);
             if (worker.ExitCode != 0) throw new IOException("后台退出时记录保存失败，请检查监测数据后重试。");
         }
