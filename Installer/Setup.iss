@@ -29,9 +29,10 @@ DisableWelcomePage=yes
 DisableReadyPage=yes
 DirExistsWarning=no
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=commandline
-UsePreviousPrivileges=no
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog
+UsePreviousPrivileges=yes
+SetupLogging=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -49,7 +50,7 @@ SolidCompression=no
 CloseApplications=no
 RestartApplications=no
 AppMutex=Local\AstralStation.SteamLaunch.4732690
-
+SetupMutex=Local\AstralStation.Setup
 
 [Messages]
 WizardSelectDir=安装星间驿站
@@ -359,35 +360,30 @@ end;
 
 function InitializeSetup: Boolean;
 var
-  Personal, Machine: String;
-  Choice, Code: Integer;
+  OtherDirectory, Mode: String;
 begin
   Result := False;
   if WizardSilent then Exit;
-  Machine := RegisteredDirectory(HKLM);
-  if IsAdminInstallMode then PreviousDirectory := Machine
-  else begin
-    Personal := RegisteredDirectory(HKCU);
-    { Early machine installs kept a second, user-scoped InstallDir. }
-    if SameDirectory(Personal, Machine) then Personal := '';
-    if (Personal <> '') and (Machine <> '') then begin
-      Choice := TaskDialogMsgBox('选择要维护的安装', '', mbConfirmation, MB_YESNOCANCEL, ['当前用户 · ' + Personal, '所有用户 · ' + Machine, '取消'], 0);
-      if Choice = IDCANCEL then Exit;
-      if Choice = IDNO then Personal := '';
-    end;
-    if Personal = '' then begin
-      { Let Setup request elevation only after inspecting the original user's registration. }
-      if not ShellExec('open', ExpandConstant('{srcexe}'), '/ALLUSERS', '', SW_SHOW, ewNoWait, Code) then
-        MsgBox(SysErrorMessage(Code), mbError, MB_OK);
-      Exit;
-    end;
-    PreviousDirectory := Personal;
+
+  { Inno selects the existing AppId's scope before it initializes this script.
+    Do not launch another copy of Setup from the loader's temporary context. }
+  PreviousDirectory := RegisteredDirectory(HKA);
+  if IsAdminInstallMode then begin
+    OtherDirectory := RegisteredDirectory(HKCU);
+    Mode := '/CURRENTUSER';
+  end else begin
+    OtherDirectory := RegisteredDirectory(HKLM);
+    Mode := '/ALLUSERS';
   end;
-  if CheckForMutexes('Local\AstralStation.Setup') then begin
-    MsgBox('另一个安装程序正在运行。', mbError, MB_OK);
+  Log(Format('AstralStation: admin=%d; selected="%s"; other="%s"', [Ord(IsAdminInstallMode), PreviousDirectory, OtherDirectory]));
+  { A missing uninstall entry may leave only the product key. Never create
+    a duplicate installation or write a machine install as the current user. }
+  if (OtherDirectory <> '') and ((PreviousDirectory = '') or
+    (not IsAdminInstallMode and SameDirectory(PreviousDirectory, OtherDirectory))) then begin
+    MsgBox('检测到已有安装：' + OtherDirectory + #13#10 +
+      '请使用 ' + Mode + ' 参数重新运行安装包。', mbInformation, MB_OK);
     Exit;
   end;
-  CreateMutex('Local\AstralStation.Setup');
   Result := True;
 end;
 
@@ -459,6 +455,7 @@ begin
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
   ChangedFiles := TStringList.Create; ChangedFiles.Sorted := True;
   DetectInstallMode(PreviousDirectory);
+  Log(Format('AstralStation: mode=%s; previous=%s; target={#FileVersion}', [InstallMode, PreviousVersion]));
   Heading := '维护星间驿站';
   if InstallMode = '更新' then Heading := '更新星间驿站';
   if InstallMode = '禁止降级' then Heading := '已安装更高版本';
