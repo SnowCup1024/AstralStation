@@ -18,44 +18,76 @@ public static class TaskEditor
         var directory = new TextBox { Header = "工作目录", Text = next.WorkingDirectory, PlaceholderText = "留空使用启动文件所在目录" };
         var delay = new NumberBox { Header = "启动前等待（秒，0–3600）", Value = next.DelaySeconds, Minimum = 0, Maximum = 3600, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
         var timeout = new NumberBox { Header = "进程检测超时（秒，1–600）", Value = next.TimeoutSeconds, Minimum = 1, Maximum = 600, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var browse = new Button { Content = "选择文件" }; var discover = new Button { Content = "启动并识别进程" }; var cancelDiscovery = new Button { Content = "取消识别", IsEnabled = false };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 }; actions.Children.Add(browse); actions.Children.Add(discover); actions.Children.Add(cancelDiscovery);
-        var panel = new StackPanel { Spacing = 12, MinWidth = 440, MaxWidth = 560 };
-        void Group(string title, params UIElement[] fields)
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var browse = new Button { Content = "浏览" };
+        var discover = new Button { Content = "启动并识别" };
+        var cancelDiscovery = new Button { Content = "取消识别", Visibility = Visibility.Collapsed };
+        var detect = new Button { Content = "自动检测游戏", Visibility = isNew && !options ? Visibility.Visible : Visibility.Collapsed };
+        var panel = new StackPanel { Spacing = 14, Padding = new(0, 4, 8, 8) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        actions.Children.Add(discover);
+        actions.Children.Add(cancelDiscovery);
+        if (!options)
         {
-            var body = new StackPanel { Spacing = 12 };
-            body.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
-            foreach (var field in fields) body.Children.Add(field);
-            panel.Children.Add(new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = body });
+            var entry = new Grid { ColumnSpacing = 8 };
+            entry.ColumnDefinitions.Add(new());
+            entry.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            Grid.SetColumn(browse, 1);
+            browse.VerticalAlignment = VerticalAlignment.Bottom;
+            entry.Children.Add(path);
+            entry.Children.Add(browse);
+            panel.Children.Add(entry);
+            panel.Children.Add(name);
+            panel.Children.Add(processes);
+            panel.Children.Add(actions);
+            panel.Children.Add(reset);
         }
-        if (!options) { Group("任务信息", name, path, actions); Group("完成判定", processes, reset); }
-        Group("启动方式", args, directory);
-        Group("等待与检测", delay, timeout);
-        panel.Children.Add(status);
+        var timings = new Grid { ColumnSpacing = 12 };
+        timings.ColumnDefinitions.Add(new());
+        timings.ColumnDefinitions.Add(new());
+        delay.Header = "启动等待（秒）";
+        timeout.Header = "检测超时（秒）";
+        Grid.SetColumn(timeout, 1);
+        timings.Children.Add(delay);
+        timings.Children.Add(timeout);
+        panel.Children.Add(timings);
+        var advanced = new StackPanel { Spacing = 12 };
+        advanced.Children.Add(args);
+        advanced.Children.Add(directory);
+        var more = new Expander
+        {
+            Header = "高级选项", Content = advanced, HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            IsExpanded = options || args.Text.Length > 0 || directory.Text.Length > 0
+        };
+        panel.Children.Add(more);
         var form = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        var heading = new Grid { Width = 440, ColumnSpacing = 16 };
-        heading.ColumnDefinitions.Add(new ColumnDefinition());
-        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        heading.Children.Add(new TextBlock { Text = options ? "启动选项" : isNew ? "添加任务" : "编辑任务", FontSize = 21, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        var detect = new Button { Content = "检测已安装游戏", FontSize = 15, Visibility = isNew && !options ? Visibility.Visible : Visibility.Collapsed };
-        Grid.SetColumn(detect, 1); heading.Children.Add(detect);
-        var dialog = new ContentDialog { Title = heading, Content = form, PrimaryButtonText = isNew ? "添加" : "保存", CloseButtonText = "取消", DefaultButton = ContentDialogButton.None };
+        var body = new Grid { RowSpacing = 8, MaxWidth = 480 };
+        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new());
+        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        body.Children.Add(detect);
+        Grid.SetRow(form, 1);
+        body.Children.Add(form);
+        Grid.SetRow(status, 2);
+        body.Children.Add(status);
+        var dialog = new ContentDialog
+        {
+            Title = options ? "启动选项" : isNew ? "添加任务" : "编辑任务",
+            Content = body, PrimaryButtonText = isNew ? "添加" : "保存", CloseButtonText = "取消"
+        };
         bool detecting = false;
         IReadOnlyList<LaunchTask>? detectedSelection = null;
         using var detectionCancellation = new CancellationTokenSource();
         Task? detectionWork = null;
-        var detectionLabel = new TextBlock { Text = "正在检测常用目录、注册表和快捷方式…", TextWrapping = TextWrapping.Wrap };
+        var detectionLabel = new TextBlock { Text = "正在检测游戏…", TextWrapping = TextWrapping.Wrap };
         var detectedList = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 240, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        detectedList.ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load("""
-            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-              <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,4">
-                <StackPanel Spacing="6"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding Path}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel>
-              </Border>
-            </DataTemplate>
-            """);
-        var detectionPanel = new StackPanel { Spacing = 16, Width = 440 };
-        detectionPanel.Children.Add(detectionLabel); detectionPanel.Children.Add(detectedList);
+        detectedList.ItemTemplate = (DataTemplate)Application.Current.Resources["DetectedTaskTemplate"];
+        var detectionPanel = new StackPanel { Spacing = 12, Visibility = Visibility.Collapsed };
+        Grid.SetRow(detectionPanel, 1);
+        body.Children.Add(detectionPanel);
+        detectionPanel.Children.Add(detectionLabel);
+        detectionPanel.Children.Add(detectedList);
         detectedList.SelectionChanged += (_, _) => { if (detecting) dialog.IsPrimaryButtonEnabled = detectedList.SelectedItems.Count > 0; };
         async Task Detect()
         {
@@ -64,7 +96,7 @@ public static class TaskEditor
                 var found = await Task.Run(() => Recommendations.Detect(detectionCancellation.Token));
                 if (detectionCancellation.IsCancellationRequested) return;
                 detectedList.ItemsSource = found.Where(t => !session.Store.Tasks.Any(old => string.Equals(System.IO.Path.GetFullPath(old.Path), t.Path, StringComparison.OrdinalIgnoreCase))).ToList();
-                detectionLabel.Text = detectedList.Items.Count == 0 ? "没有找到可添加的游戏。可返回手动添加并选择路径。" : "选择要添加的游戏。默认每日 04:00 重置，可在任务库中修改。";
+                detectionLabel.Text = detectedList.Items.Count == 0 ? "未找到新游戏。" : "选择游戏，默认每日 04:00 重置。";
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { detectionLabel.Text = ex.Message; }
@@ -72,8 +104,10 @@ public static class TaskEditor
         detect.Click += (_, _) =>
         {
             detecting = !detecting;
-            detect.Content = detecting ? "返回手动添加" : "检测已安装游戏";
-            dialog.Content = detecting ? detectionPanel : form;
+            detect.Content = detecting ? "手动添加" : "自动检测游戏";
+            form.Visibility = detecting ? Visibility.Collapsed : Visibility.Visible;
+            detectionPanel.Visibility = detecting ? Visibility.Visible : Visibility.Collapsed;
+            status.Text = "";
             dialog.PrimaryButtonText = detecting ? "添加所选" : "添加";
             dialog.IsPrimaryButtonEnabled = !detecting || detectedList.SelectedItems.Count > 0;
             if (detecting && detectionWork is null) detectionWork = Detect();
@@ -83,7 +117,7 @@ public static class TaskEditor
         cancelDiscovery.Click += (_, _) => cancellation?.Cancel();
         discover.Click += async (_, _) =>
         {
-            cancellation = new(); detect.IsEnabled = discover.IsEnabled = browse.IsEnabled = dialog.IsPrimaryButtonEnabled = false; cancelDiscovery.IsEnabled = true;
+            cancellation = new(); detect.IsEnabled = discover.IsEnabled = browse.IsEnabled = dialog.IsPrimaryButtonEnabled = false; cancelDiscovery.Visibility = Visibility.Visible;
             session.DiscoveryCancellation = cancellation;
             async Task Identify()
             {
@@ -96,7 +130,7 @@ public static class TaskEditor
                 }
                 catch (OperationCanceledException) { status.Text = "已取消识别。"; }
                 catch (Exception ex) { status.Text = ex.Message; }
-                finally { detect.IsEnabled = discover.IsEnabled = browse.IsEnabled = dialog.IsPrimaryButtonEnabled = true; cancelDiscovery.IsEnabled = false; session.DiscoveryCancellation = null; cancellation.Dispose(); cancellation = null; }
+                finally { detect.IsEnabled = discover.IsEnabled = browse.IsEnabled = dialog.IsPrimaryButtonEnabled = true; cancelDiscovery.Visibility = Visibility.Collapsed; session.DiscoveryCancellation = null; cancellation.Dispose(); cancellation = null; }
             }
             discovery = Identify(); await discovery;
         };
@@ -112,6 +146,7 @@ public static class TaskEditor
                 next.Path = path.Text; next.ProcessNames = processes.Text.Split([';', '；'], StringSplitOptions.RemoveEmptyEntries).ToList(); next.ResetSeconds = (int)reset.Time.TotalSeconds;
                 next.Arguments = args.Text; next.WorkingDirectory = directory.Text; next.DelaySeconds = (int)delay.Value; next.TimeoutSeconds = (int)timeout.Value; next.Validate();
                 if (next.ProcessNames.Count == 0) throw new InvalidDataException("请填写至少一个监测进程。");
+                if (next.WorkingDirectory.Length > 0 && !Directory.Exists(next.WorkingDirectory)) more.IsExpanded = true;
                 if (!File.Exists(next.Path)) throw new FileNotFoundException("启动文件不存在。");
                 if (next.WorkingDirectory.Length > 0 && !Directory.Exists(next.WorkingDirectory)) throw new DirectoryNotFoundException("工作目录不存在。");
                 accepted = true;

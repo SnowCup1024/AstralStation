@@ -25,4 +25,10 @@
         <Setter Property="CornerRadius" Value="8"/>
         <Setter Property="Padding" Value="16"/>
     </Style>
+    <DataTemplate x:Key="DetectedTaskTemplate">
+        <StackPanel Spacing="4" Padding="0,8">
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Path}" Style="{StaticResource SupportingText}" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Path}"/>
+        </StackPanel>
+    </DataTemplate>
 </ResourceDictionary>
