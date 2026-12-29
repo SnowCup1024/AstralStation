@@ -179,20 +179,7 @@ public sealed class LaunchStore : ILaunchState
         });
     }
 
-    public string RecordLaunch(LaunchTask task, DateTime launchedAt)
-    {
-        var entry = new LaunchRecord
-        {
-            Id = Guid.NewGuid().ToString(),
-            Name = task.Name,
-            Path = task.Path,
-            Time = launchedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-            ResetSeconds = task.ResetSeconds
-        };
-        QueueHistory(task.Cycle(launchedAt), records => records.Add(entry));
-        return entry.Id;
-    }
-
+    // Only for a launch handed off by a version that wrote desktop history.
     public void Finish(string date, string id, DateTime ended)
     {
         QueueHistory(date, records =>

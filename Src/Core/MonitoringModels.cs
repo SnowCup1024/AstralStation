@@ -70,7 +70,7 @@ public sealed record ProcessIdentity(int Id, long Created, string Path)
 {
     public DateTimeOffset Started => DateTimeOffset.FromFileTime(Created);
 }
-public sealed record WatchTarget(string Key, string Name, string Path, string QueueId, int ResetSeconds, string DisplayName = "")
+public sealed record WatchTarget(string Key, string Name, string Path, string QueueId, int ResetSeconds, string DisplayName = "", bool Record = false)
 {
     public static string KeyOf(Launch.LaunchTask task) =>
         string.Join("|", task.Id, task.Path, string.Join(";", task.ProcessNames));

@@ -11,7 +11,6 @@ public interface ILaunchState
     void Mark(LaunchTask task, DateTime now);
     void Clear(string? id = null);
     void Log(string text);
-    string RecordLaunch(LaunchTask task, DateTime launchedAt);
     void Finish(string date, string id, DateTime ended);
 }
 
@@ -83,8 +82,15 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
             disconnectedAt = null;
         }
     }
-    public WatchTarget[] Targets() => store.Tasks.Concat(detached.Select(r => r.Task))
-        .DistinctBy(WatchTarget.KeyOf).SelectMany(WatchTarget.For).ToArray();
+    public WatchTarget[] Targets()
+    {
+        var runs = manual.Values.Concat(detached);
+        if (active != null) runs = runs.Append(active);
+        var recording = runs.Where(r => r.LaunchedAt.HasValue && !r.Recorded)
+            .Select(r => WatchTarget.KeyOf(r.Task)).ToHashSet();
+        return runs.Select(r => r.Task).Concat(store.Tasks).DistinctBy(WatchTarget.KeyOf)
+            .SelectMany(WatchTarget.For).Select(t => t with { Record = recording.Contains(t.Key) }).ToArray();
+    }
 
     private static bool Present(LaunchTask task, WatchSnapshot snapshot) =>
         snapshot.Games.Any(g => g.Key == WatchTarget.KeyOf(task));
@@ -100,7 +106,6 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
     }
     private void Detected(Run run, DateTime now, bool detachedRun = false)
     {
-        if (run.LaunchedAt is DateTime launched && !run.Recorded) { run.RecordDate = run.Task.Cycle(launched); run.RecordId = store.RecordLaunch(run.Task, launched); run.Recorded = true; }
         var task = detachedRun ? null : Current(run);
         if (task is not null && run.ClearedCycle != task.Cycle(now) && (!run.Running || !store.Done(task, now))) { store.Mark(task, now); store.Log("检测到进程：" + task.Name); }
         if (!run.Running) { run.Serial = ++serial; events.Add(new(run.Serial, run.Task, true, run.LaunchedHere)); }
