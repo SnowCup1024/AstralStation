@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
     private double? closeDeadline;
     private ContentDialog? completionDialog;
     private TextBlock? countdownText;
+    private ProgressBar? countdownProgress;
+    private const int ExitDelaySeconds = 15;
     private IDisposable? trayScope;
     private readonly Dictionary<long, FocusRequest> running = [];
     private sealed class FocusRequest(LaunchTask task) { public LaunchTask Task = task; public bool Minimized, Attempted; public double Deadline; }
@@ -144,6 +146,7 @@ public sealed partial class MainWindow : Window
             styles = next;
             surface = candidate;
             classic = useClassic;
+            dialogs.Classic = classic;
         }
         catch
         {
@@ -218,7 +221,7 @@ public sealed partial class MainWindow : Window
         if (session.Interacting || session.Store.Error is not null) { CancelCountdown(); return; }
         foreach (var request in running.Values)
         {
-            if (!request.Minimized) { request.Minimized = true; request.Deadline = Scheduler.Seconds + 15; restoreAfterRuns = true; desktop.Minimize(); }
+            if (!request.Minimized) { request.Minimized = true; request.Deadline = Scheduler.Seconds + ExitDelaySeconds; restoreAfterRuns = true; desktop.Minimize(); }
             if (!request.Attempted)
             {
                 if (Scheduler.Seconds >= request.Deadline) request.Attempted = true;
@@ -226,17 +229,33 @@ public sealed partial class MainWindow : Window
             }
         }
         if (!CanClose) { CancelCountdown(); return; }
-        closeDeadline ??= Scheduler.Seconds + 15;
+        closeDeadline ??= Scheduler.Seconds + ExitDelaySeconds;
         int remaining = Math.Max(0, (int)Math.Ceiling(closeDeadline.Value - Scheduler.Seconds));
-        if (countdownText is not null) countdownText.Text = $"所有任务已完成，运行记录已保存。\n{remaining} 秒后退出星间驿站。";
+        if (countdownText is not null) UpdateCountdown(remaining);
         if (remaining == 0) { RequestExit(); return; }
         if (!desktop.IsHidden && completionDialog is null && Root.XamlRoot is not null) ShowCountdown(remaining);
     }
+    private void UpdateCountdown(int remaining)
+    {
+        if (countdownText is null) return;
+        countdownText.Text = classic
+            ? $"所有任务已完成，运行记录已保存。\n{remaining} 秒后退出星间驿站。"
+            : $"运行记录已保存。星间驿站将在 {remaining} 秒后退出。";
+        if (countdownProgress is not null) countdownProgress.Value = remaining;
+    }
+
     private async void ShowCountdown(int remaining)
     {
-        countdownText = new TextBlock { Text = $"所有任务已完成，运行记录已保存。\n{remaining} 秒后退出星间驿站。", TextWrapping = TextWrapping.Wrap };
+        countdownText = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var body = new StackPanel { Spacing = 16 };
         body.Children.Add(countdownText);
+        if (!classic)
+        {
+            countdownProgress = new ProgressBar { Maximum = ExitDelaySeconds };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(countdownProgress, "退出前剩余秒数");
+            body.Children.Add(countdownProgress);
+        }
+        UpdateCountdown(remaining);
         var keepButton = new Button { Content = "保持打开（仅本次）", HorizontalAlignment = HorizontalAlignment.Right };
         ToolTipService.SetToolTip(keepButton, "仅本次保持打开");
         body.Children.Add(keepButton);
@@ -246,7 +265,7 @@ public sealed partial class MainWindow : Window
         dialog.CloseButtonClick += (_, _) => { keepOpen = true; closeDeadline = null; };
         dialog.KeyDown += (_, e) => { if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Escape) { keepOpen = true; closeDeadline = null; dialog.Hide(); e.Handled = true; } };
         try { await dialog.ShowAsync(); }
-        finally { completionDialog = null; countdownText = null; }
+        finally { completionDialog = null; countdownText = null; countdownProgress = null; }
     }
 }
 

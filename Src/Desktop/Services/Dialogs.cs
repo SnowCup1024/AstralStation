@@ -1,4 +1,4 @@
-﻿using AstralStation.Launch;
+using AstralStation.Launch;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -9,6 +9,7 @@ namespace AstralStation.Services;
 
 public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession session)
 {
+    internal bool Classic { get; set; }
     public bool Busy { get; private set; }
     public IDisposable Interaction() => session.Interaction();
     public async Task<ContentDialogResult> Show(ContentDialog dialog, bool expand = false)
@@ -48,8 +49,29 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
         try { return await dialog.ShowAsync(); }
         finally { dialog.Opened -= Opened; root.SizeChanged -= Resized; Busy = false; }
     }
-    public Task Error(string message) => Show(new() { Title = "操作未完成", Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }, CloseButtonText = "知道了" });
-    public async Task<bool> Confirm(string title, string message) => await Show(new() { Title = title, Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }, PrimaryButtonText = "确认", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close }) == ContentDialogResult.Primary;
+    private FrameworkElement Message(string message)
+    {
+        var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 };
+        if (Classic) return text;
+        text.IsTextSelectionEnabled = true;
+        return new ScrollViewer { Content = text, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    }
+
+    public Task Error(string message) => Show(new()
+    {
+        Title = "操作未完成",
+        Content = Message(message),
+        CloseButtonText = Classic ? "知道了" : "关闭"
+    });
+
+    public async Task<bool> Confirm(string title, string message) => await Show(new()
+    {
+        Title = title,
+        Content = Message(message),
+        PrimaryButtonText = Classic ? "确认" : title.StartsWith("重置", StringComparison.Ordinal) ? "重置" : title,
+        CloseButtonText = "取消",
+        DefaultButton = ContentDialogButton.Close
+    }) == ContentDialogResult.Primary;
     public async Task<string?> Pick(params string[] extensions)
     {
         using var scope = session.Interaction(); var picker = new FileOpenPicker();

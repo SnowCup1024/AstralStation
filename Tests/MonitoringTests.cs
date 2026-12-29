@@ -137,9 +137,19 @@ public class MonitoringTests : TestDirectory
         await Task.Delay(2400);
         await Exit(game);
         // Only inspect the journal. A new Observe request could conceal a missing offline scan.
-        await Until(() => Task.FromResult(Directory.Exists(Path.Combine(Root, "History", "Monitor")) &&
-            Records().Any(r => r.EndedAt.HasValue)), "offline session completion");
-        var record = Assert.Single(Records());
+        MonitorRecord[] snapshot = [];
+        await Until(() =>
+        {
+            if (!Directory.Exists(Path.Combine(Root, "History", "Monitor"))) return Task.FromResult(false);
+            try { snapshot = Records(); }
+            catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020))
+            {
+                // The worker can be replacing the journal during this poll (ERROR_SHARING_VIOLATION).
+                return Task.FromResult(false);
+            }
+            return Task.FromResult(snapshot.Any(r => r.EndedAt.HasValue));
+        }, "offline session completion");
+        var record = Assert.Single(snapshot);
         Assert.Equal(game.StartTime.ToFileTimeUtc(), record.StartedAt.ToFileTime());
         Assert.Equal(game.ExitTime.ToFileTimeUtc(), record.EndedAt!.Value.ToFileTime());
     }
