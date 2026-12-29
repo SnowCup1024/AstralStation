@@ -5,7 +5,7 @@
  xmlns:services="using:AstralStation.Modern">
  <Grid Margin="{StaticResource PageInsets}" RowSpacing="0" AllowDrop="True" DragOver="FilesOver" Drop="FilesDrop">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-  <Grid ColumnSpacing="12" Padding="0,0,0,8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+  <Grid ColumnSpacing="12" Padding="0,0,0,6">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <TextBlock Text="启动管理" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center"/>
    <Button Grid.Column="1" Content="添加任务" Click="AddTask" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}"/>
@@ -15,32 +15,53 @@
    <PivotItem Margin="0" AutomationProperties.Name="今日队列"><PivotItem.Header><TextBlock Text="今日队列" FontSize="17"/></PivotItem.Header>
     <Grid RowSpacing="12">
      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Border Style="{StaticResource SectionCard}"><Grid x:Name="QueueFrame" SizeChanged="QueueSizeChanged">
-      <Grid x:Name="QueueLayout" ColumnSpacing="20" RowSpacing="16">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="252"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/></Grid.RowDefinitions>
-       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center"><StackPanel x:Name="RingPanel" Spacing="16" VerticalAlignment="Center" HorizontalAlignment="Stretch">
-        <Grid x:Name="RingViewport" Width="200" Height="200" HorizontalAlignment="Center">
-         <Viewbox Stretch="Uniform"><services:CompletionRing x:Name="Progress"/></Viewbox>
-         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" MaxWidth="170">
-          <TextBlock x:Name="RingLabel" TextAlignment="Center" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-          <TextBlock x:Name="RingValue" FontSize="31" FontWeight="SemiBold" TextAlignment="Center"/>
-          <TextBlock x:Name="RingTask" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="2"/>
-         </StackPanel>
-        </Grid>
-        <TextBlock x:Name="Summary" TextAlignment="Center" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-        <Button x:Name="PauseButton" Command="{x:Bind Model.Pause}" Content="暂停自动队列" HorizontalAlignment="Center"/>
-       </StackPanel></ScrollViewer>
-       <Border Grid.Column="1" Width="0.5" Margin="-10,0,0,0" HorizontalAlignment="Left" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-       <Grid x:Name="QueueContent" Grid.Column="1"><ListView x:Name="QueueList" SelectionMode="Single" KeyDown="TaskKey" DoubleTapped="DoubleRun" RightTapped="TaskMenu" HorizontalContentAlignment="Stretch" SelectionChanged="SelectionChanged">
-      <ListView.ItemTemplate><DataTemplate x:DataType="launch:TaskRow"><Grid Padding="8,10" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="24"/><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Border Grid.ColumnSpan="4" Height="0.5" Margin="0,-10,0,0" VerticalAlignment="Top" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Opacity="{x:Bind SeparatorOpacity, Mode=OneWay}"/><TextBlock Text="{x:Bind Order, Mode=OneWay}" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="NoWrap"/><services:GameIcon Grid.Column="1" Width="52" Height="52" Path="{x:Bind Path, Mode=OneWay}" VerticalAlignment="Center"/><StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><services:PathLabel Text="{Binding Path}"/><TextBlock Text="{x:Bind Completion, Mode=OneWay}" FontSize="13" TextWrapping="NoWrap"/></StackPanel><TextBlock Grid.Column="3" Text="{x:Bind Status, Mode=OneWay}" VerticalAlignment="Center" TextAlignment="Right" MaxWidth="160" FontSize="14"/></Grid></DataTemplate></ListView.ItemTemplate>
-     </ListView><TextBlock x:Name="EmptyQueue" Text="还没有任务。添加一个游戏或脚本，开始安排今日队列。" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="340"/></Grid></Grid></Grid></Border>
-     <Border x:Name="QueueActions" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource SectionCard}" Padding="12">
-      <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-       <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled"><StackPanel Orientation="Horizontal" Spacing="8"><Button x:Name="RunButton" Content="启动此任务" Click="RunSelected" Style="{StaticResource AccentButtonStyle}"/><Button x:Name="MarkButton" Content="标注此任务为完成" Click="MarkSelected"/><Button x:Name="ClearButton" Content="重置此任务进度" Click="ClearSelected" Visibility="Collapsed"/></StackPanel></ScrollViewer>
-       <Button Grid.Column="1" Content="重置全部任务进度" Click="ResetAll" VerticalAlignment="Center"/>
+     <Grid x:Name="QueueFrame" SizeChanged="QueueSizeChanged" ColumnDefinitions="212,*" RowDefinitions="*,0">
+      <Grid x:Name="RingPanel" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto,Auto" RowSpacing="14" VerticalAlignment="Center" Margin="0,0,16,0">
+       <Grid x:Name="RingViewport" Width="178" Height="178" HorizontalAlignment="Center">
+        <Viewbox><services:CompletionRing x:Name="Progress"/></Viewbox>
+        <StackPanel VerticalAlignment="Center" Spacing="3">
+         <TextBlock x:Name="Summary" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+         <TextBlock Text="今日完成" Style="{StaticResource SupportingText}" HorizontalAlignment="Center"/>
+        </StackPanel>
+       </Grid>
+       <StackPanel Grid.Row="1" Spacing="3">
+        <TextBlock x:Name="CompactSummary" Text="{Binding Text, ElementName=Summary}" Visibility="Collapsed" TextAlignment="Center" FontWeight="SemiBold"/>
+        <TextBlock x:Name="RingTask" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap"/>
+        <TextBlock x:Name="RingLabel" TextAlignment="Center" Style="{StaticResource SupportingText}"/>
+        <TextBlock x:Name="RingValue" TextAlignment="Center" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontWeight="SemiBold"/>
+       </StackPanel>
+       <Button x:Name="PauseButton" Grid.Row="2" Command="{x:Bind Model.Pause}" HorizontalAlignment="Center"/>
       </Grid>
-     </Border>
+      <Grid x:Name="QueueContent" Grid.Column="1">
+       <ListView x:Name="QueueList" SelectionMode="Single" KeyDown="TaskKey" DoubleTapped="DoubleRun"
+                 RightTapped="TaskMenu" HorizontalContentAlignment="Stretch" SelectionChanged="SelectionChanged">
+        <ListView.ItemTemplate>
+         <DataTemplate x:DataType="launch:TaskRow">
+          <Grid Padding="4,10" ColumnDefinitions="24,40,*,Auto" ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind Path}">
+           <TextBlock Text="{x:Bind Order}" VerticalAlignment="Center" Style="{StaticResource SupportingText}"/>
+           <services:GameIcon Grid.Column="1" Width="40" Height="40" Path="{x:Bind Path}"/>
+           <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{x:Bind ResetText}" Style="{StaticResource SupportingText}"/>
+           </StackPanel>
+           <TextBlock Grid.Column="3" Text="{x:Bind QueueState, Mode=OneWay}" TextAlignment="Right" MaxWidth="110" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </Grid>
+         </DataTemplate>
+        </ListView.ItemTemplate>
+       </ListView>
+       <TextBlock x:Name="EmptyQueue" Text="暂无任务" Style="{StaticResource SupportingText}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Grid>
+     </Grid>
+     <Grid x:Name="QueueActions" Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Padding="0,12,0,0"
+           BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Visibility="Collapsed">
+      <Button x:Name="RunButton" Content="启动" Click="RunSelected" Style="{StaticResource AccentButtonStyle}"/>
+      <Button Grid.Column="1" x:Name="MarkButton" Content="标记完成" Click="MarkSelected"/>
+      <Button Grid.Column="1" x:Name="ClearButton" Content="重置进度" Click="ClearSelected" Visibility="Collapsed"/>
+      <Button Grid.Column="3" Style="{StaticResource IconAction}" AutomationProperties.Name="队列选项" ToolTipService.ToolTip="队列选项">
+       <FontIcon Glyph="&#xE712;"/>
+       <Button.Flyout><MenuFlyout><MenuFlyoutItem Text="全部重置" Click="ResetAll"/></MenuFlyout></Button.Flyout>
+      </Button>
+     </Grid>
     </Grid>
    </PivotItem>
    <PivotItem Margin="0" AutomationProperties.Name="任务库"><PivotItem.Header><TextBlock Text="任务库" FontSize="17"/></PivotItem.Header>

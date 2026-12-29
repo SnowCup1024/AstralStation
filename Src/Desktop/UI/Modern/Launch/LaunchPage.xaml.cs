@@ -25,7 +25,6 @@ public sealed partial class LaunchPage : UserControl
         this.session = session; this.dialogs = dialogs;
         Model = new(session, dialogs.Confirm, (task, options, adding) => TaskEditor.Edit(task, dialogs, session, options, adding));
         InitializeComponent();
-        RingLabel.Foreground = RingValue.Foreground = RingTask.Foreground = Progress.ProgressBrush;
         LibraryList.ItemsSource = Model.Library;
         QueueList.PointerPressed += ClearEmptySelection; LibraryList.PointerPressed += ClearEmptySelection;
         Loaded += (_, _) => { session.Changed += Refresh; session.TasksChanged += Reload; Reload(); };
@@ -46,17 +45,19 @@ public sealed partial class LaunchPage : UserControl
         if (!ready || !IsLoaded) return;
         Model.UpdateRows();
         var (total, done) = Model.Progress;
-        Summary.Text = $"{done} / {total}  今日已完成"; Progress.SetProgress(total == 0 ? 0 : (double)done / total);
+        Summary.Text = $"{done} / {total}"; Progress.SetProgress(total == 0 ? 0 : (double)done / total);
         var display = session.Scheduler.QueueDisplay;
         RingLabel.Text = display.Label; RingValue.Text = display.Value; RingTask.Text = display.Name;
-        PauseButton.Content = session.Scheduler.UserPaused ? "恢复自动队列" : "暂停自动队列";
+        RingTask.Visibility = display.Name.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PauseButton.IsEnabled = total > 0;
+        PauseButton.Content = session.Scheduler.UserPaused ? "恢复队列" : "暂停队列";
         EmptyQueue.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         ErrorBar.Message = Model.Message;
         ErrorBar.Severity = !Model.Blocked ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
         ErrorBar.IsOpen = ErrorBar.Message.Length > 0;
         RunButton.IsEnabled = QueueList.SelectedItem is not null && !Model.Blocked;
         bool selectedDone = QueueList.SelectedItem is TaskRow selected && Model.IsDone(selected);
-        RunButton.Content = selectedDone ? "重试此任务" : "启动此任务";
+        RunButton.Content = selectedDone ? "重试" : "启动";
         MarkButton.Visibility = selectedDone ? Visibility.Collapsed : Visibility.Visible;
         ClearButton.Visibility = selectedDone ? Visibility.Visible : Visibility.Collapsed;
         QueueActions.Visibility = QueueList.SelectedItem is TaskRow ? Visibility.Visible : Visibility.Collapsed;
@@ -64,14 +65,19 @@ public sealed partial class LaunchPage : UserControl
     }
     private void QueueSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        // Lists have their own viewport; selecting a task cannot scroll the summary out of view.
-        double columnWidth = e.NewSize.Width < 700 ? 204 : 252;
-        double diameter = Math.Clamp(Math.Min(e.NewSize.Height - 100, columnWidth - 16), 144, 200);
-        RingViewport.Width = RingViewport.Height = diameter;
-        RingPanel.Spacing = e.NewSize.Height < 320 ? 8 : 16;
-        QueueLayout.ColumnDefinitions[0].Width = new GridLength(columnWidth);
-        QueueLayout.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
-        QueueLayout.RowDefinitions[1].Height = new GridLength(0);
+        bool compact = e.NewSize.Width < 620 || e.NewSize.Height < 370;
+        QueueFrame.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : 212);
+        QueueFrame.RowDefinitions[0].Height = compact ? GridLength.Auto : new(1, GridUnitType.Star);
+        QueueFrame.RowDefinitions[1].Height = compact ? new(1, GridUnitType.Star) : new(0);
+        Grid.SetColumnSpan(RingPanel, compact ? 2 : 1);
+        Grid.SetRow(QueueContent, compact ? 1 : 0);
+        RingPanel.ColumnDefinitions[1].Width = compact ? GridLength.Auto : new(0);
+        Grid.SetColumn(PauseButton, compact ? 1 : 0);
+        Grid.SetRow(PauseButton, compact ? 1 : 2);
+        CompactSummary.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        RingViewport.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        RingPanel.RowSpacing = compact ? 4 : 14;
+        RingPanel.Margin = compact ? new(0, 0, 0, 8) : new(0, 0, 16, 0);
     }
     private void TabChanged(object sender, SelectionChangedEventArgs e) { if (!ready || !ReferenceEquals(e.OriginalSource, Tabs)) return; session.SetManaging(Tabs.SelectedIndex == 1); }
     private void SelectionChanged(object sender, SelectionChangedEventArgs e) => Refresh();
@@ -132,7 +138,7 @@ public sealed partial class LaunchPage : UserControl
     {
         if (task is null) return; string id = task.Id; var menu = new MenuFlyout(); IDisposable? scope = null;
         bool done = session.Store.Done(task, DateTime.Now);
-        foreach (var (label, action) in new[] { (done ? "重试" : "启动", "run"), ("编辑", "edit"), ("启动选项", "options"), ("复制任务", "duplicate"), done ? ("重置此任务进度", "clear") : ("标注此任务为完成", "mark"), ("跳过本周期", "skip"), ("打开所在目录", "folder"), ("复制路径", "copy"), ("删除", "delete") })
+        foreach (var (label, action) in new[] { (done ? "重试" : "启动", "run"), ("编辑", "edit"), ("启动选项", "options"), ("复制任务", "duplicate"), done ? ("重置进度", "clear") : ("标记完成", "mark"), ("跳过本周期", "skip"), ("打开所在目录", "folder"), ("复制路径", "copy"), ("删除", "delete") })
         {
             var item = new MenuFlyoutItem { Text = label }; item.Click += (_, _) => { menu.Hide(); DispatcherQueue.TryEnqueue(async () => await Guard(() => Perform(id, action))); }; menu.Items.Add(item);
         }
