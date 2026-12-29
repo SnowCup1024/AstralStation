@@ -43,7 +43,7 @@ async Task Serve()
             await pipe.WaitForConnectionAsync(cancellation.Token);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
-            // One-byte commands keep the local protocol bounded. Other users cannot connect.
+            // Commands 1 and 2 remain compatible with installed maintenance helpers.
             byte[] request = new byte[1];
             if (await pipe.ReadAsync(request, timeout.Token) != 1) continue;
             if (request[0] == MonitorProtocol.Command)
@@ -51,7 +51,7 @@ async Task Serve()
                 var message = await MonitorProtocol.Read<WatchRequest>(pipe, timeout.Token);
                 var error = message.Protocol != MonitorProtocol.Version ? "后台协议不匹配。" :
                     message.Targets is not { Length: <= 512 } || message.Action != WatchAction.Query ? "监测请求无效。" : null;
-                await MonitorProtocol.Write(pipe, new WatchReply(MonitorProtocol.Version, engine.Status, WatchSnapshot.Empty, error), timeout.Token);
+                await MonitorProtocol.Write(pipe, new WatchReply(MonitorProtocol.Version, engine.Status, engine.Hub.Snapshot, error), timeout.Token);
                 continue;
             }
             if (request[0] is not (1 or 2)) continue;

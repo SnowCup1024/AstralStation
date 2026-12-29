@@ -17,6 +17,7 @@ internal sealed class MonitorEngine(string root)
     private static int CurrentSession() { using var current = Process.GetCurrentProcess(); return current.SessionId; }
     public string? Error { get; set; }
     private readonly string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+    public WatchHub Hub { get; } = new();
     private MonitorStatus? status;
     public MonitorStatus Status => Volatile.Read(ref status) ?? new(version, Environment.ProcessId, default, 0, Error, null);
     public async Task Run(CancellationToken cancellation)
@@ -114,6 +115,8 @@ internal sealed class MonitorEngine(string root)
             var record = new MonitorRecord { Game = pair.Value, ProcessId = pair.Key.Pid, CreatedUtcTicks = pair.Key.Created, StartedAt = now, LastSeenAt = now, ResetSeconds = pair.Value.ResetSeconds };
             MonitorData.SaveRecord(root, record); active.Add(record); changed = true;
         }
+        Hub.Publish(active.Select(r => new ObservedGame(r.Game.Id,
+            new ProcessIdentity(r.ProcessId, r.CreatedUtcTicks, r.Game.Path))).ToArray(), uncertain.ToArray());
         recovered = true;
         if (changed || (active.Count > 0 && now - checkpoint >= TimeSpan.FromSeconds(30))) Checkpoint();
         await steam.Tick(config, found.Values.ToArray(), uncertain.Contains("Endfield"), now, cancellation);

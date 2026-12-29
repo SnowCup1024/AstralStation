@@ -35,6 +35,21 @@ public sealed partial class MonitorClient(string root)
     private readonly MonitorWorker worker = new(root, Executable);
     public Task<MonitorStatus?> Status() => worker.Status();
 
+    private WatchReply? latest;
+    public event Action<WatchSnapshot>? ObservationsChanged;
+    public async Task<WatchSnapshot> Observe(WatchRequest request, CancellationToken token = default)
+    {
+        // Every exchange returns the full state, including the first one after a disconnect.
+        WatchReply reply;
+        try { reply = await MonitorProtocol.Exchange(root, request, token); }
+        catch { latest = null; throw; }
+        var previous = latest;
+        latest = reply;
+        if (previous?.Status.ProcessId != reply.Status.ProcessId || previous.Snapshot.Revision != reply.Snapshot.Revision)
+            ObservationsChanged?.Invoke(reply.Snapshot);
+        return reply.Snapshot;
+    }
+
     public async Task EnsureStarted()
     {
         await lifecycle.WaitAsync();
