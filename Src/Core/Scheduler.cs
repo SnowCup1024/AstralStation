@@ -1,3 +1,4 @@
+using AstralStation.Monitoring;
 using System.Diagnostics;
 
 namespace AstralStation.Launch;
@@ -16,7 +17,6 @@ public interface ILaunchState
 
 public interface ILaunchProcesses
 {
-    HashSet<string> Names();
     void Launch(LaunchTask task);
 }
 
@@ -71,7 +71,13 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
     public bool UserPaused { get; private set; }
     public bool Managing { get; private set; }
     public static double Seconds => (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
-    private static bool Present(LaunchTask task, HashSet<string> names) => task.ProcessNames.Any(names.Contains);
+    public WatchTarget[] Targets() => store.Tasks.Concat(detached.Select(r => r.Task))
+        .DistinctBy(WatchTarget.KeyOf).SelectMany(WatchTarget.For).ToArray();
+
+    private static bool Present(LaunchTask task, WatchSnapshot snapshot) =>
+        snapshot.Games.Any(g => g.Key == WatchTarget.KeyOf(task));
+    private static bool Unknown(LaunchTask task, WatchSnapshot snapshot) =>
+        snapshot.Uncertain.Contains(WatchTarget.KeyOf(task));
     private LaunchTask? Current(Run run) => store.Tasks.FirstOrDefault(t => t.Id == run.Task.Id && string.Equals(System.IO.Path.GetFullPath(t.Path), System.IO.Path.GetFullPath(run.Task.Path), StringComparison.OrdinalIgnoreCase) && run.ProcessNames.SetEquals(t.ProcessNames));
     public void SetPause(bool user, bool management)
     {
@@ -103,19 +109,21 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
         finally { Launching = false; }
     }
     public List<RunEvent> TakeEvents() { var result = events.ToList(); events.Clear(); return result; }
-    public void Tick(HashSet<string> names)
+    public void Tick(WatchSnapshot snapshot)
     {
         if (Launching || store.Error is not null) return;
         var now = DateTime.Now;
         foreach (var pair in manual.ToArray())
         {
             var run = pair.Value;
-            if (Present(run.Task, names)) Detected(run, now);
+            if (Unknown(run.Task, snapshot)) continue;
+            if (Present(run.Task, snapshot)) Detected(run, now);
             else if (run.Running || Seconds >= run.Deadline) { if (run.Running) Finished(run, now); store.Log((run.Running ? "手动启动进程已退出：" : "手动启动检测超时：") + run.Task.Name); Completed(run, now); manual.Remove(pair.Key); }
         }
         foreach (var run in detached.ToArray())
         {
-            if (Present(run.Task, names)) Detected(run, now, true);
+            if (Unknown(run.Task, snapshot)) continue;
+            if (Present(run.Task, snapshot)) Detected(run, now, true);
             else if (run.Running || Seconds >= run.Deadline) { if (run.Running) Finished(run, now); store.Log("原任务监测结束：" + run.Task.Name); detached.Remove(run); }
         }
         if (paused && (active is null || delay)) return;
@@ -123,12 +131,13 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
         {
             foreach (var task in store.Tasks.Where(t => !manual.ContainsKey(t.Id)))
             {
-                if (Present(task, names)) { active = new(task, Seconds); delay = false; break; }
+                if (Unknown(task, snapshot)) return;
+                if (Present(task, snapshot)) { active = new(task, Seconds); delay = false; break; }
                 if (!store.Done(task, now) && attempted.GetValueOrDefault(task.Id) != task.Cycle(now)) { active = new(task, Seconds + task.DelaySeconds); delay = true; break; }
             }
         }
-        if (active is not { } current) return;
-        if (Present(current.Task, names)) { Detected(current, now); delay = false; return; }
+        if (active is not { } current || Unknown(current.Task, snapshot)) return;
+        if (Present(current.Task, snapshot)) { Detected(current, now); delay = false; return; }
         if (current.Running) { Finished(current, now); store.Log("进程已退出：" + current.Task.Name); Completed(current, now); active = null; return; }
         if (Seconds < current.Deadline) return;
         if (delay)
@@ -139,18 +148,19 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
         }
         else { store.Log("检测超时，未记录完成：" + current.Task.Name); Completed(current, now); active = null; }
     }
-    public void RunNow(LaunchTask task)
+    public void RunNow(LaunchTask task, WatchSnapshot snapshot)
     {
         if (Launching || store.Error is not null) throw new InvalidOperationException(store.Error ?? "正在启动程序。");
-        var names = processes.Names(); var existing = manual.GetValueOrDefault(task.Id) ?? (active?.Task.Id == task.Id && !delay ? active : null);
+        if (Unknown(task, snapshot)) throw new IOException("无法确认游戏进程，请稍后重试。");
+        var existing = manual.GetValueOrDefault(task.Id) ?? (active?.Task.Id == task.Id && !delay ? active : null);
         if (existing is not null)
         {
             existing.ClearedCycle = "";
-            if (!existing.Running || Present(existing.Task, names)) return;
+            if (!existing.Running || Present(existing.Task, snapshot)) return;
             Finished(existing, DateTime.Now); if (!manual.Remove(task.Id)) active = null;
         }
         var run = new Run(task, Seconds + task.TimeoutSeconds);
-        if (Present(task, names)) Detected(run, DateTime.Now);
+        if (Present(task, snapshot)) Detected(run, DateTime.Now);
         else
         {
             try { Launch(run); } catch { attempted[task.Id] = task.Cycle(DateTime.Now); if (active?.Task.Id == task.Id) active = null; throw; }

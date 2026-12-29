@@ -34,7 +34,7 @@ public sealed partial class MainWindow : Window
         SystemBackdrop = new MicaBackdrop();
         Root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var services = new ServiceCollection()
-            .AddSingleton(_ => new LaunchSession(dataRoot, paused, DispatcherQueue))
+            .AddSingleton(sp => new LaunchSession(dataRoot, paused, DispatcherQueue, sp.GetRequiredService<MonitorClient>()))
             .AddSingleton(_ => new DesktopHost(WinRT.Interop.WindowNative.GetWindowHandle(this), dataRoot))
             .AddSingleton(sp => new Dialogs(this, Root, sp.GetRequiredService<LaunchSession>()))
             .AddSingleton(_ => new MonitorClient(dataRoot))
@@ -198,7 +198,7 @@ public sealed partial class MainWindow : Window
     private void Restore() { foreach (var request in running.Values) request.Attempted = true; if (session.Scheduler.AllDone) { completionEligible = false; CancelCountdown(); } desktop.Restore(); }
     private void RequestExit() { if (session.Interacting || session.Scheduler.Launching) { Restore(); return; } forceExit = true; completionDialog?.Hide(); Close(); }
     private void CancelCountdown() { closeDeadline = null; completionDialog?.Hide(); }
-    private bool CanClose => session.Store.HistorySaved && completionEligible && session.Store.Settings.AutoClose && !keepOpen && session.Scheduler.AllDone && !session.Interacting && session.Store.Error is null;
+    private bool CanClose => session.MonitorError is null && session.Store.HistorySaved && completionEligible && session.Store.Settings.AutoClose && !keepOpen && session.Scheduler.AllDone && !session.Interacting && session.Store.Error is null;
     private void UpdateLifecycle()
     {
         if (closed) return;

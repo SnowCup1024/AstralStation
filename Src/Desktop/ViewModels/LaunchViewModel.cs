@@ -21,7 +21,7 @@ internal sealed class LaunchViewModel(LaunchSession session,
 
     public (int Total, int Done) Progress => (Queue.Count, Queue.Count(row => IsDone(row)));
     public bool IsDone(TaskRow row) => session.Store.Done(row.Task, DateTime.Now);
-    public string Message => session.Store.Error ?? session.Store.HistoryError ?? session.Store.Warning ?? "";
+    public string Message => session.Store.Error ?? session.Store.HistoryError ?? session.MonitorError ?? session.Store.Warning ?? "";
     public bool Blocked => session.Store.Error is not null;
     public void Reset() => session.Execute(session.Scheduler.Reset);
 
@@ -59,8 +59,7 @@ internal sealed class LaunchViewModel(LaunchSession session,
         {
             if (!await confirm(session.Store.Done(task, DateTime.Now) ? "重试任务" : "启动任务", task.Name + "\n" + task.Path)) return;
             task = Current(id); if (task is null) return;
-            if (session.Store.Done(task, DateTime.Now)) session.Execute(() => session.Scheduler.Retry(task));
-            session.Execute(() => session.Scheduler.RunNow(task)); return;
+            await session.RunNow(task); return;
         }
         if (action is "mark" or "clear" or "delete")
         {

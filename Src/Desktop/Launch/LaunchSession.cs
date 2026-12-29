@@ -1,3 +1,5 @@
+using AstralStation.Monitoring;
+using AstralStation.Services;
 using Microsoft.UI.Dispatching;
 
 namespace AstralStation.Launch;
@@ -5,6 +7,9 @@ namespace AstralStation.Launch;
 // All access is serialized by LaunchSession on the UI dispatcher. Running tasks keep immutable snapshots.
 public sealed class LaunchSession : IDisposable
 {
+    public MonitorClient Monitor { get; }
+    public WatchSnapshot Snapshot { get; private set; } = WatchSnapshot.Empty;
+    public string? MonitorError { get; private set; }
     public LaunchStore Store { get; }
     public WindowsProcessHost Processes { get; } = new();
     public Scheduler Scheduler { get; }
@@ -18,8 +23,9 @@ public sealed class LaunchSession : IDisposable
     public event Action? Changed;
     public event Action? TasksChanged;
     public event Action<IReadOnlyList<Scheduler.RunEvent>>? RunsChanged;
-    public LaunchSession(string root, bool paused, DispatcherQueue queue)
+    public LaunchSession(string root, bool paused, DispatcherQueue queue, MonitorClient monitor)
     {
+        Monitor = monitor;
         Store = new(root); Scheduler = new(Store, Processes); Store.RestoreHandoff(Scheduler); Scheduler.SetPause(paused || Scheduler.UserPaused, false);
         timer = queue.CreateTimer(); timer.Interval = TimeSpan.FromMilliseconds(500); timer.Tick += Tick;
     }
@@ -38,6 +44,28 @@ public sealed class LaunchSession : IDisposable
         Store.SaveTasks(next); Scheduler.Changed(); generation++; TasksChanged?.Invoke(); Notify();
     }
     public void Execute(Action action) { if (Scheduler.Launching) throw new InvalidOperationException("正在启动程序。"); try { action(); } finally { generation++; Notify(); } }
+    private async Task<WatchSnapshot> ReadSnapshot()
+    {
+        var targets = Scheduler.Targets();
+        if (targets.Length == 0) { await Monitor.ReleaseQueue(); return WatchSnapshot.Empty; }
+        await Monitor.ConnectForQueue();
+        return await Monitor.Observe(new(WatchAction.Observe, targets));
+    }
+
+    public async Task RunNow(LaunchTask task)
+    {
+        using var scope = Interaction();
+        int before = ++generation;
+        var snapshot = await ReadSnapshot();
+        if (disposed || before != generation) return;
+        Snapshot = snapshot;
+        Execute(() =>
+        {
+            if (Store.Done(task, DateTime.Now)) Scheduler.Retry(task);
+            Scheduler.RunNow(task, snapshot);
+        });
+    }
+
     public void Notify() => Changed?.Invoke();
     private async void Tick(DispatcherQueueTimer sender, object args)
     {
@@ -48,9 +76,20 @@ public sealed class LaunchSession : IDisposable
             if (Store.Error is null)
             {
                 int before = generation;
-                var names = await Task.Run(Processes.Names);
+                WatchSnapshot snapshot;
+                try { snapshot = await ReadSnapshot(); }
+                catch (Exception ex)
+                {
+                    MonitorError = "后台监测不可用，队列已暂停：" + ex.Message;
+                    return;
+                }
                 if (disposed) return;
-                if (before == generation) Scheduler.Tick(names);
+                if (before == generation)
+                {
+                    MonitorError = snapshot.Uncertain.Length == 0 ? null : "部分游戏进程无法确认，请检查监测目标。";
+                    Snapshot = snapshot;
+                    Scheduler.Tick(snapshot);
+                }
             }
             RunsChanged?.Invoke(Scheduler.TakeEvents());
         }
@@ -60,6 +99,7 @@ public sealed class LaunchSession : IDisposable
     public void Dispose()
     {
         disposed = true;
+        _ = Monitor.ReleaseQueue();
         timer.Stop();
         timer.Tick -= Tick;
         // Pending writes use only the thread pool and must finish before releasing the instance mutex.
