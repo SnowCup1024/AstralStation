@@ -64,14 +64,10 @@ public sealed partial class MonitorClient
         var synchronized = new HashSet<string>();
         foreach (var task in tasks)
         {
-            IEnumerable<string> names = task.ProcessNames.Count > 0 ? task.ProcessNames : task.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? [Path.GetFileNameWithoutExtension(task.Path)] : [];
-            foreach (string name in names)
+            foreach (var target in WatchTarget.For(task))
             {
-                string path = "";
-                // A Steam placeholder is never an actual process target.
-                foreach (string candidate in new[] { task.Path, Path.Combine(task.WorkingDirectory.Length > 0 ? task.WorkingDirectory : Path.GetDirectoryName(task.Path) ?? "", name + ".exe") })
-                    if (Path.IsPathFullyQualified(candidate) && Path.GetFileNameWithoutExtension(candidate).Equals(name, StringComparison.OrdinalIgnoreCase) && candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(candidate) && new FileInfo(candidate).Length > 0)
-                    { path = Path.GetFullPath(candidate); break; }
+                var name = target.Name;
+                var path = target.Path;
                 var existing = next.FirstOrDefault(g => path.Length > 0 ? string.Equals(g.Path, path, StringComparison.OrdinalIgnoreCase) : g.Path.Length == 0 && g.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (existing is null && path.Length == 0)
                 {

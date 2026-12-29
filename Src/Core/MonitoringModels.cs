@@ -75,7 +75,14 @@ public sealed record WatchTarget(string Key, string Name, string Path, string Qu
     public static string KeyOf(Launch.LaunchTask task) =>
         string.Join("|", task.Id, task.Path, string.Join(";", task.ProcessNames));
 
-    public static WatchTarget[] For(Launch.LaunchTask task) => task.ProcessNames.Select(name =>
+    public static WatchTarget[] For(Launch.LaunchTask task)
+    {
+        IEnumerable<string> names = task.ProcessNames.Count > 0 ? task.ProcessNames :
+            task.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? [System.IO.Path.GetFileNameWithoutExtension(task.Path)] : [];
+        return names.Select(name => Resolve(task, name)).ToArray();
+    }
+
+    private static WatchTarget Resolve(Launch.LaunchTask task, string name)
     {
         string path = "";
         if (task.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
@@ -90,8 +97,10 @@ public sealed record WatchTarget(string Key, string Name, string Path, string Qu
                 if (System.IO.File.Exists(candidate)) path = System.IO.Path.GetFullPath(candidate);
             }
         }
+        // Empty Steam placeholder executables cannot be the observed process.
+        if (path.Length > 0 && System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length == 0) path = "";
         return new WatchTarget(KeyOf(task), name, path, task.Id, task.ResetSeconds, task.Name);
-    }).ToArray();
+    }
 }
 public sealed record ObservedGame(string Key, ProcessIdentity Process, bool ConfirmingExit = false);
 public sealed record WatchSnapshot(long Revision, ObservedGame[] Games, string[] Uncertain)

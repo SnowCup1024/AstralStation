@@ -69,7 +69,13 @@ public sealed partial class MonitorClient(string root)
         // Every exchange returns the full state, including the first one after a disconnect.
         WatchReply reply;
         try { reply = await MonitorProtocol.Exchange(root, request, token); }
-        catch (TimeoutException) { requested = false; latest = null; throw; }
+        catch (TimeoutException)
+        {
+            // Let an expired temporary worker restart, but respect a manually stopped persistent worker.
+            if (!ReadConfig().Enabled) requested = false;
+            latest = null;
+            throw;
+        }
         catch { latest = null; throw; }
         var previous = latest;
         latest = reply;
