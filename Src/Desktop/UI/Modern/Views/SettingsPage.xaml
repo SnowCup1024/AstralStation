@@ -2,78 +2,71 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="{StaticResource PageInsets}" Spacing="12">
+    <StackPanel Margin="{StaticResource PageInsets}" Spacing="10" MaxWidth="980">
       <TextBlock Text="设置" Style="{StaticResource PageTitleStyle}"/>
       <InfoBar x:Name="Notice" Severity="Error" IsClosable="False"/>
-      <Border Style="{StaticResource SectionCard}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="外观" Style="{StaticResource SectionTitleStyle}"/>
-          <ComboBox x:Name="ThemeChoice" Header="应用主题" MinWidth="240" SelectionChanged="Changed">
-            <ComboBoxItem Content="跟随系统"/><ComboBoxItem Content="浅色"/><ComboBoxItem Content="深色"/>
-          </ComboBox>
+      <TextBlock Text="外观" Margin="0,10,0,0" Style="{StaticResource SectionTitleStyle}"/>
+      <Border Style="{StaticResource SectionCard}" Padding="16,10">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="42" RowSpacing="4" SizeChanged="FitSetting">
+            <TextBlock Text="应用主题" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <ComboBox x:Name="ThemeChoice" Grid.Column="1" MinWidth="180" SelectionChanged="Changed" AutomationProperties.Name="应用主题">
+              <ComboBoxItem Content="跟随系统"/>
+              <ComboBoxItem Content="浅色"/>
+              <ComboBoxItem Content="深色"/>
+            </ComboBox>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="42" RowSpacing="4" SizeChanged="FitSetting">
+            <TextBlock Text="界面版本 · 新版" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Button x:Name="SwitchUI" Grid.Column="1" Content="使用旧版界面"/>
+          </Grid>
         </StackPanel>
       </Border>
-      <Border Style="{StaticResource SectionCard}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="界面版本" Style="{StaticResource SectionTitleStyle}"/>
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <TextBlock Text="新版界面" VerticalAlignment="Center"/>
-            <Button Grid.Column="1" x:Name="SwitchUI" Content="使用旧版界面"/>
+      <TextBlock Text="启动与退出" Margin="0,10,0,0" Style="{StaticResource SectionTitleStyle}"/>
+      <Border Style="{StaticResource SectionCard}" Padding="16,10">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="42" RowSpacing="4" SizeChanged="FitSetting">
+            <TextBlock Text="Windows 登录时启动" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <ToggleSwitch x:Name="Login" Grid.Column="1" AutomationProperties.Name="Windows 登录时启动" Toggled="Changed" OnContent="开" OffContent="关"/>
           </Grid>
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource SectionCard}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="安装与更新" Style="{StaticResource SectionTitleStyle}"/>
-          <TextBlock x:Name="UpdateStatus" Text="运行安装包可更新、修复或卸载星间驿站。" TextWrapping="Wrap"/>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button x:Name="CheckUpdate" Content="检查更新"/>
-            <Button x:Name="OpenSetup" Content="打开本地安装包"/>
-            <Button x:Name="Download" Content="打开下载页" Visibility="Collapsed"/>
-          </StackPanel>
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource SectionCard}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="启动管理" Style="{StaticResource SectionTitleStyle}"/>
-          <Grid ColumnSpacing="16">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="全部任务完成并退出后" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="1" x:Name="AutoClose" Width="220" AutomationProperties.Name="全部任务完成并退出后" SelectionChanged="Changed">
-              <ComboBoxItem Content="保持打开"/><ComboBoxItem Content="倒计时 15 秒后退出"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="42" RowSpacing="4" SizeChanged="FitSetting">
+            <TextBlock Text="最小化时收入托盘" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <ToggleSwitch x:Name="Tray" Grid.Column="1" AutomationProperties.Name="最小化时收入托盘" Toggled="Changed" OnContent="开" OffContent="关"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="42" RowSpacing="4" SizeChanged="FitSetting">
+            <TextBlock Text="关闭窗口时" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <ComboBox x:Name="CloseToTray" Grid.Column="1" MinWidth="180" SelectionChanged="Changed" AutomationProperties.Name="关闭窗口时">
+              <ComboBoxItem Content="直接退出"/>
+              <ComboBoxItem Content="最小化到托盘"/>
             </ComboBox>
           </Grid>
-          <Grid ColumnSpacing="16">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="允许托盘后台运行" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="1" x:Name="Tray" Width="220" AutomationProperties.Name="允许托盘后台运行" SelectionChanged="Changed">
-              <ComboBoxItem Content="关闭"/><ComboBoxItem Content="最小化时收入托盘"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="42" RowSpacing="4" SizeChanged="FitSetting">
+            <TextBlock Text="所有任务完成并退出后" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <ComboBox x:Name="AutoClose" Grid.Column="1" MinWidth="180" SelectionChanged="Changed" AutomationProperties.Name="所有任务完成并退出后">
+              <ComboBoxItem Content="保持打开"/>
+              <ComboBoxItem Content="倒计时 15 秒后退出"/>
             </ComboBox>
           </Grid>
-          <Grid ColumnSpacing="16">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="关闭窗口时" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="1" x:Name="CloseToTray" Width="220" AutomationProperties.Name="关闭窗口时" SelectionChanged="Changed">
-              <ComboBoxItem Content="直接退出"/><ComboBoxItem Content="最小化"/>
-            </ComboBox>
-          </Grid>
-          <Grid ColumnSpacing="16">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="Windows 登录时启动" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="1" x:Name="Login" Width="220" AutomationProperties.Name="Windows 登录时启动" SelectionChanged="Changed">
-              <ComboBoxItem Content="关闭"/><ComboBoxItem Content="开启"/>
-            </ComboBox>
-          </Grid>
-          <TextBlock Text="手动打开已完成的队列时保持窗口打开。任务运行、保存失败或操作弹窗期间不会自动退出。" FontSize="13"/>
         </StackPanel>
       </Border>
       <ContentPresenter x:Name="MonitoringCard"/>
-      <Border Style="{StaticResource SectionCard}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="本地数据" Style="{StaticResource SectionTitleStyle}"/>
-          <TextBlock Text="{x:Bind Model.DataPath}" IsTextSelectionEnabled="True"/>
+      <TextBlock Text="应用更新" Margin="0,10,0,0" Style="{StaticResource SectionTitleStyle}"/>
+      <Border Style="{StaticResource SectionCard}" Padding="16,10">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="42" RowSpacing="4" SizeChanged="FitSetting">
+            <TextBlock Text="检查正式版更新" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Button x:Name="CheckUpdate" Grid.Column="1" Content="检查更新"/>
+          </Grid>
+          <TextBlock x:Name="UpdateStatus" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
+          <Button x:Name="Download" Content="打开下载页" Visibility="Collapsed"/>
+          <Button x:Name="OpenSetup" Content="打开本地安装包" Style="{StaticResource SubtleButtonStyle}"/>
+        </StackPanel>
+      </Border>
+      <TextBlock Text="本地数据" Margin="0,10,0,0" Style="{StaticResource SectionTitleStyle}"/>
+      <Border Style="{StaticResource SectionCard}" Padding="16,10">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{x:Bind Model.DataPath}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource SupportingText}"/>
           <Button Content="打开数据目录" Command="{x:Bind Model.OpenFolder}"/>
-          <TextBlock Text="任务、状态和历史以 JSON 保存。退出应用不会关闭游戏。" FontSize="13"/>
         </StackPanel>
       </Border>
     </StackPanel>
