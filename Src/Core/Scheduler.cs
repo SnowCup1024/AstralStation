@@ -168,7 +168,9 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
     public void RunNow(LaunchTask task, WatchSnapshot snapshot)
     {
         if (Launching || store.Error is not null) throw new InvalidOperationException(store.Error ?? "正在启动程序。");
-        if (Unknown(task, snapshot)) throw new IOException("无法确认游戏进程，请稍后重试。");
+        if (disconnectedAt.HasValue || Unknown(task, snapshot) ||
+            snapshot.Games.Any(g => g.Key == WatchTarget.KeyOf(task) && g.ConfirmingExit))
+            throw new IOException("无法确认游戏进程，请稍后重试。");
         var existing = manual.GetValueOrDefault(task.Id) ?? (active?.Task.Id == task.Id && !delay ? active : null);
         if (existing is not null)
         {
@@ -181,12 +183,13 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
         else
         {
             try { Launch(run); } catch { attempted[task.Id] = task.Cycle(DateTime.Now); if (active?.Task.Id == task.Id) active = null; throw; }
+            // Keep a completed cycle intact until a retry actually starts.
+            if (store.Done(task, DateTime.Now)) store.Clear(task.Id);
             store.Log("手动启动，等待进程：" + task.Name);
         }
         if (active?.Task.Id == task.Id) active = null;
         attempted.Remove(task.Id); manual[task.Id] = run;
     }
-    public void Retry(LaunchTask task) { store.Clear(task.Id); attempted.Remove(task.Id); if (active?.Task.Id == task.Id && delay) active = null; }
     public void Reset()
     {
         store.Clear(); attempted.Clear(); foreach (var run in manual.Values) Suppress(run);

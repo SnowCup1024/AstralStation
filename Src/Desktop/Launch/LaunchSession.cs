@@ -61,11 +61,7 @@ public sealed class LaunchSession : IDisposable
         if (disposed || before != generation) return;
         Scheduler.SetConnected(true);
         Snapshot = snapshot;
-        Execute(() =>
-        {
-            if (Store.Done(task, DateTime.Now)) Scheduler.Retry(task);
-            Scheduler.RunNow(task, snapshot);
-        });
+        Execute(() => Scheduler.RunNow(task, snapshot));
     }
 
     public void Notify() => Changed?.Invoke();
