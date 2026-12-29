@@ -12,7 +12,7 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
     internal bool Classic { get; set; }
     public bool Busy { get; private set; }
     public IDisposable Interaction() => session.Interaction();
-    public async Task<ContentDialogResult> Show(ContentDialog dialog, bool expand = false)
+    public async Task<ContentDialogResult> Show(ContentDialog dialog, bool expand = false, double? preferredWidth = null)
     {
         if (Busy) return ContentDialogResult.None;
         Busy = true; using var scope = session.Interaction();
@@ -21,9 +21,10 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
         {
             dialog.MaxWidth = root.ActualWidth * .9;
             dialog.MaxHeight = root.ActualHeight * .9;
-            if (expand)
+            if (expand || preferredWidth.HasValue)
             {
-                double width = root.ActualWidth * .9, height = root.ActualHeight * .9;
+                double width = Math.Min(preferredWidth ?? double.PositiveInfinity, root.ActualWidth * .9);
+                double height = root.ActualHeight * .9;
                 dialog.Resources["ContentDialogMaxWidth"] = width;
                 dialog.Resources["ContentDialogMaxHeight"] = height;
                 FrameworkElement? Find(DependencyObject node)
@@ -33,11 +34,16 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
                         if (Find(VisualTreeHelper.GetChild(node, i)) is { } match) return match;
                     return null;
                 }
-                if (Find(dialog) is { } panel) { panel.MaxWidth = panel.Width = width; panel.MaxHeight = panel.Height = height; }
+                if (Find(dialog) is { } panel)
+                {
+                    panel.MaxWidth = panel.Width = width;
+                    panel.MaxHeight = height;
+                    if (expand) panel.Height = height;
+                }
                 // Keep the popup host full-size so its centered surface has equal margins.
                 dialog.MaxWidth = dialog.Width = root.ActualWidth;
                 dialog.MaxHeight = dialog.Height = root.ActualHeight;
-                if (dialog.Content is ScrollViewer viewer) { viewer.Width = Math.Max(200, width - 64); viewer.Height = Math.Max(100, height - 170); }
+                if (expand && dialog.Content is ScrollViewer viewer) { viewer.Width = Math.Max(200, width - 64); viewer.Height = Math.Max(100, height - 170); }
             }
             if (dialog.Content is ScrollViewer form) form.MaxHeight = Math.Max(120, root.ActualHeight - 200);
         }
