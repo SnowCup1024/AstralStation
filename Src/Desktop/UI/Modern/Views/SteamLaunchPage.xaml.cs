@@ -26,8 +26,6 @@ public sealed partial class SteamLaunchPage : UserControl
     // The enabled wrapper receives hover events while its child button is disabled.
     private readonly Border exeButtonHost = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     private readonly Button applyAcf = new() { Content = "应用", IsEnabled = false };
-    private readonly Border tile = new() { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), Padding = new Thickness(20) };
-    private readonly GameIcon icon = new() { Width = 52, Height = 52 };
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool busy, initialized;
     private readonly List<(Button Button, string Action)> guarded = [];
@@ -50,7 +48,8 @@ public sealed partial class SteamLaunchPage : UserControl
         catch (Exception ex)
         {
             initialized = false;
-            title.Text = "Steam 启动国服 · 无法加载页面";
+            games.Visibility = Visibility.Collapsed;
+            title.Text = "Steam 启动国服";
             ShowNotice(ErrorMessage(ex), true);
         }
     }
@@ -59,18 +58,8 @@ public sealed partial class SteamLaunchPage : UserControl
         service = await workspace.Get();
         model = new(service, monitor);
         linkSettings.Click += async (_, _) => await Run(ShowSteamLink);
-        var tileContent = new StackPanel { Spacing = 12, Width = 150, HorizontalAlignment = HorizontalAlignment.Center };
-        tileContent.Children.Add(icon); tileContent.Children.Add(new TextBlock { Text = SteamLaunch.GameName, TextAlignment = TextAlignment.Center });
-        games.Resources["GridViewItemCornerRadius"] = tile.CornerRadius;
-        var tileStyle = new Style(typeof(GridViewItem)) { BasedOn = (Style)Application.Current.Resources["DefaultGridViewItemStyle"] };
-        tileStyle.Setters.Add(new Setter(Control.CornerRadiusProperty, tile.CornerRadius));
-        tileStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
-        tileStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-        tileStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Stretch));
-        tileStyle.Setters.Add(new Setter(Control.FocusVisualMarginProperty, new Thickness(0)));
-        games.ItemContainerStyle = tileStyle;
-        tile.Child = tileContent; games.Items.Add(tile);
-        games.ItemClick += async (_, _) =>
+        gameTitle.Text = SteamLaunch.GameName;
+        games.Click += async (_, _) =>
         {
             games.Visibility = Visibility.Collapsed; form.Visibility = back.Visibility = Visibility.Visible; title.Text = SteamLaunch.GameName;
             await CheckVersion();
@@ -119,7 +108,7 @@ public sealed partial class SteamLaunchPage : UserControl
         accounts.SelectionChanged += (_, _) => { if (initialized && !busy) { Pull(); Refresh(); } };
         libraries.SelectionChanged += async (_, _) => { if (initialized && !busy) { Pull(); Refresh(); await CheckVersion(); } };
         ActualThemeChanged += (_, _) => Refresh();
-        initialized = true; Pull(); Refresh();
+        initialized = true; games.IsEnabled = linkSettings.IsEnabled = true; Pull(); Refresh();
 
     }
     private void ReloadSteamLocations()
@@ -152,6 +141,7 @@ public sealed partial class SteamLaunchPage : UserControl
     }
     public void ShowGames()
     {
+        viewport.ChangeView(null, 0, null, true);
         games.Visibility = Visibility.Visible; form.Visibility = back.Visibility = Visibility.Collapsed;
         title.Text = "Steam 启动国服"; if (initialized) notice.IsOpen = false;
     }
@@ -222,8 +212,13 @@ public sealed partial class SteamLaunchPage : UserControl
                     exeState.Text = view.Placeholder.Text;
                     exeState.Foreground = new SolidColorBrush(view.Placeholder.NonEmpty ? Microsoft.UI.Colors.Firebrick : ActualTheme == ElementTheme.Dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black);
                     acfState.Text = view.AcfState; applyAcf.Content = view.Exists ? "更新" : "应用";
-                    tile.BorderBrush = new SolidColorBrush(view.Configuration.Ready ? Microsoft.UI.Colors.SeaGreen : Microsoft.UI.Colors.LightGray);
-                    ToolTipService.SetToolTip(tile, view.Configuration.Message);
+                    bool ready = view.Configuration.Ready;
+                    gameState.Text = ready ? "配置已就绪" : view.Exists ? "需要检查配置" : "待配置";
+                    stateIcon.Glyph = ready ? "\uE73E" : "\uE946";
+                    gameHint.Text = ready ? "" : view.Configuration.Message;
+                    gameHint.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+                    ToolTipService.SetToolTip(games, view.Configuration.Message);
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(games, view.Configuration.Message);
                 }
                 catch (Exception ex) { if (revision == refreshRevision) ShowNotice(ErrorMessage(ex), true); }
             } while (revision != refreshRevision);
