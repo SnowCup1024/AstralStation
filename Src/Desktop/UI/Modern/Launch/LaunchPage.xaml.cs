@@ -51,7 +51,7 @@ public sealed partial class LaunchPage : UserControl
         RingTask.Visibility = display.Name.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PauseButton.IsEnabled = total > 0;
         PauseButton.Content = session.Scheduler.UserPaused ? "恢复队列" : "暂停队列";
-        EmptyQueue.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyLibrary.Visibility = EmptyQueue.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         ErrorBar.Message = Model.Message;
         ErrorBar.Severity = !Model.Blocked ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
         ErrorBar.IsOpen = ErrorBar.Message.Length > 0;
@@ -113,8 +113,17 @@ public sealed partial class LaunchPage : UserControl
     private async void MarkSelected(object sender, RoutedEventArgs e) => await SelectedAction("mark");
     private async void EditSelected(object sender, RoutedEventArgs e) => await SelectedAction("edit");
     private async void OptionsSelected(object sender, RoutedEventArgs e) => await SelectedAction("options");
-    private async void DuplicateSelected(object sender, RoutedEventArgs e) => await SelectedAction("duplicate");
-    private async void DeleteSelected(object sender, RoutedEventArgs e) => await SelectedAction("delete");
+    private void MoreActions(object sender, RoutedEventArgs args) => ShowMenu((FrameworkElement)sender, Selected);
+    private void LibraryRowSize(object sender, SizeChangedEventArgs args)
+    {
+        var row = (Grid)sender;
+        bool compact = args.NewSize.Width < 530;
+        if (row.FindName("CompactDetail") is TextBlock detail && row.FindName("Timing") is Grid timing)
+        {
+            detail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+            timing.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
     private async void MoveUp(object sender, RoutedEventArgs e) => await SelectedAction("up");
     private async void MoveDown(object sender, RoutedEventArgs e) => await SelectedAction("down");
     private async void DoubleRun(object sender, DoubleTappedRoutedEventArgs e) => await SelectedAction("run");
@@ -140,6 +149,7 @@ public sealed partial class LaunchPage : UserControl
         bool done = session.Store.Done(task, DateTime.Now);
         foreach (var (label, action) in new[] { (done ? "重试" : "启动", "run"), ("编辑", "edit"), ("启动选项", "options"), ("复制任务", "duplicate"), done ? ("重置进度", "clear") : ("标记完成", "mark"), ("跳过本周期", "skip"), ("打开所在目录", "folder"), ("复制路径", "copy"), ("删除", "delete") })
         {
+            if (action is "edit" or "mark" or "folder" or "delete") menu.Items.Add(new MenuFlyoutSeparator());
             var item = new MenuFlyoutItem { Text = label }; item.Click += (_, _) => { menu.Hide(); DispatcherQueue.TryEnqueue(async () => await Guard(() => Perform(id, action))); }; menu.Items.Add(item);
         }
         menu.Opened += (_, _) => scope = session.Interaction(); menu.Closed += (_, _) => scope?.Dispose(); menu.ShowAt(target);

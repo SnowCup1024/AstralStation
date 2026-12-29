@@ -66,19 +66,48 @@
    </PivotItem>
    <PivotItem Margin="0" AutomationProperties.Name="任务库"><PivotItem.Header><TextBlock Text="任务库" FontSize="17"/></PivotItem.Header>
     <Grid RowSpacing="12"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Border Grid.Row="0" Style="{StaticResource SectionCard}" Padding="8"><ListView x:Name="LibraryList" CanReorderItems="True" CanDragItems="True" AllowDrop="True" DragItemsStarting="ReorderStarting" DragItemsCompleted="Reordered" SelectionMode="Single" HorizontalContentAlignment="Stretch" KeyDown="TaskKey" DoubleTapped="DoubleEdit" RightTapped="TaskMenu" SelectionChanged="SelectionChanged">
-      <ListView.ItemTemplate><DataTemplate x:DataType="launch:TaskRow"><Grid Padding="8,12" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="24"/><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions><Border Grid.ColumnSpan="4" Height="0.5" Margin="0,-10,0,0" VerticalAlignment="Top" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Opacity="{x:Bind SeparatorOpacity, Mode=OneWay}"/><TextBlock Text="{x:Bind Order, Mode=OneWay}" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="NoWrap"/><services:GameIcon Grid.Column="1" Width="52" Height="52" Path="{x:Bind Path, Mode=OneWay}" VerticalAlignment="Center"/><StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><services:PathLabel Text="{Binding Path}"/><TextBlock Text="{Binding Detail}" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel><TextBlock Grid.Column="3" Text="⠿" FontSize="15" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTipService.ToolTip="拖动调整顺序"/></Grid></DataTemplate></ListView.ItemTemplate>
-     </ListView></Border><Border x:Name="LibraryActions" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource SectionCard}" Padding="12">
- <StackPanel Orientation="Horizontal" Spacing="10">
-  <Button Style="{StaticResource IconAction}" Click="EditSelected" ToolTipService.ToolTip="编辑任务（F2）" AutomationProperties.Name="编辑任务"><FontIcon Glyph="&#xE70F;" FontSize="18"/></Button>
-  <Button Style="{StaticResource IconAction}" Click="OptionsSelected" ToolTipService.ToolTip="启动选项（Ctrl+E）" AutomationProperties.Name="启动选项"><FontIcon Glyph="&#xE713;" FontSize="18"/></Button>
-  <Button Style="{StaticResource IconAction}" Click="DuplicateSelected" ToolTipService.ToolTip="复制任务（Ctrl+D）" AutomationProperties.Name="复制任务"><FontIcon Glyph="&#xE8C8;" FontSize="18"/></Button>
-  <Border Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="2,6"/>
-  <Button Style="{StaticResource IconAction}" Click="MoveUp" ToolTipService.ToolTip="上移（Ctrl+↑）" AutomationProperties.Name="上移任务"><FontIcon Glyph="&#xE74A;" FontSize="18"/></Button>
-  <Button Style="{StaticResource IconAction}" Click="MoveDown" ToolTipService.ToolTip="下移（Ctrl+↓）" AutomationProperties.Name="下移任务"><FontIcon Glyph="&#xE74B;" FontSize="18"/></Button>
-  <Button Style="{StaticResource IconAction}" Click="DeleteSelected" ToolTipService.ToolTip="删除任务（Delete）" AutomationProperties.Name="删除任务"><FontIcon Glyph="&#xE74D;" FontSize="18"/></Button>
- </StackPanel>
-</Border>
+     <Grid>
+      <ListView x:Name="LibraryList" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
+                DragItemsStarting="ReorderStarting" DragItemsCompleted="Reordered" SelectionMode="Single"
+                HorizontalContentAlignment="Stretch" KeyDown="TaskKey" DoubleTapped="DoubleEdit"
+                RightTapped="TaskMenu" SelectionChanged="SelectionChanged">
+       <ListView.ItemTemplate>
+        <DataTemplate x:DataType="launch:TaskRow">
+         <Grid Padding="4,10" ColumnDefinitions="20,36,*,Auto,Auto" ColumnSpacing="10" SizeChanged="LibraryRowSize">
+          <TextBlock Text="{x:Bind Order}" VerticalAlignment="Center" Style="{StaticResource SupportingText}"/>
+          <services:GameIcon Grid.Column="1" Path="{x:Bind Path}" Width="36" Height="36"/>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
+           <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
+           <services:PathLabel Text="{x:Bind Path}"/>
+           <TextBlock x:Name="CompactDetail" Text="{x:Bind Detail}" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
+          </StackPanel>
+          <Grid Grid.Column="3" x:Name="Timing" ColumnDefinitions="80,76">
+           <StackPanel Spacing="3">
+            <TextBlock Text="每日重置" Style="{StaticResource SupportingText}"/>
+            <TextBlock Text="{x:Bind ResetLabel}"/>
+           </StackPanel>
+           <StackPanel Grid.Column="1" Spacing="3">
+            <TextBlock Text="启动等待" Style="{StaticResource SupportingText}"/>
+            <TextBlock Text="{x:Bind DelayText}"/>
+           </StackPanel>
+          </Grid>
+          <FontIcon Grid.Column="4" Glyph="&#xE700;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    ToolTipService.ToolTip="拖动调整顺序" AutomationProperties.Name="拖动调整顺序"/>
+         </Grid>
+        </DataTemplate>
+       </ListView.ItemTemplate>
+      </ListView>
+      <TextBlock x:Name="EmptyLibrary" VerticalAlignment="Center" HorizontalAlignment="Center"
+                 Style="{StaticResource SupportingText}" Text="可将游戏或脚本拖到这里"/>
+     </Grid>
+     <Grid x:Name="LibraryActions" Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="6" Padding="0,10,0,0"
+           BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Visibility="Collapsed">
+      <Button Content="编辑" Click="EditSelected" ToolTipService.ToolTip="编辑任务 (F2)"/>
+      <Button Grid.Column="1" Content="启动选项" Click="OptionsSelected"/>
+      <Button Grid.Column="3" Click="MoveUp" Style="{StaticResource IconAction}" ToolTipService.ToolTip="上移 (Ctrl+↑)" AutomationProperties.Name="上移任务"><FontIcon Glyph="&#xE74A;"/></Button>
+      <Button Grid.Column="4" Click="MoveDown" Style="{StaticResource IconAction}" ToolTipService.ToolTip="下移 (Ctrl+↓)" AutomationProperties.Name="下移任务"><FontIcon Glyph="&#xE74B;"/></Button>
+      <Button Grid.Column="5" Click="MoreActions" Style="{StaticResource IconAction}" ToolTipService.ToolTip="更多操作" AutomationProperties.Name="更多操作"><FontIcon Glyph="&#xE712;"/></Button>
+     </Grid>
     </Grid>
    </PivotItem>
 

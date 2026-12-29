@@ -38,6 +38,12 @@ public sealed class GameIcon : Grid
     private static void PathChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var icon = (GameIcon)sender;
+        icon.fallback.Glyph = System.IO.Path.GetExtension(icon.Path)?.ToLowerInvariant() switch
+        {
+            ".ps1" or ".cmd" or ".bat" => "\uE756",
+            ".lnk" => "\uE71B",
+            _ => "\uE7C3"
+        };
         icon.generation++;
         icon.retry.Stop(); icon.retrySeconds = 5;
         icon.brush.ImageSource = null;
