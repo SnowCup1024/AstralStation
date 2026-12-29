@@ -1,0 +1,61 @@
+using System.Text.Json;
+using AstralStation.Services;
+
+namespace AstralStation.Tests;
+
+public class VersionTests
+{
+    [Theory]
+    [InlineData("1.0.0-alpha.108", "1.0.0-alpha.109", -1)]
+    [InlineData("1.0.0-alpha.109", "1.0.0.109", 0)]
+    [InlineData("2.0.2.10", "2.0.2.9", 1)]
+    [InlineData("2.0.3.0", "2.0.2.99", 1)]
+    [InlineData("2.0.2.1+local", "2.0.2.1", 0)]
+    public void ComparesNumericComponents(string left, string right, int order)
+    {
+        Assert.Equal(order, Math.Sign(ProductVersion.Compare(left, right)));
+        Assert.Equal(-order, Math.Sign(ProductVersion.Compare(right, left)));
+    }
+
+    [Fact]
+    public void CurrentBuildUsesTheSharedVersionAndChannel()
+    {
+        var current = typeof(VersionTests).Assembly.GetName().Version!;
+        Assert.Equal(current, typeof(ProductVersion).Assembly.GetName().Version);
+        var series = current.ToString(2);
+        var suffix = current.Revision == 0 ? "Release" : $"Beta {current.Build}.{current.Revision}";
+        Assert.Equal($"v{series} {suffix}", ProductVersion.Display(current));
+        Assert.Equal(current.Revision != 0, ProductVersion.NewerFinal(current, Version.Parse(series)));
+    }
+
+    [Theory]
+    [InlineData("2.0.2.18", "2.0", true)]
+    [InlineData("2.0.3.0", "2.0", false)]
+    [InlineData("2.1.1.1", "2.0", false)]
+    [InlineData("2.0.3.0", "2.1", true)]
+    public void OffersOnlyNewerStableSeries(string current, string series, bool offered)
+    {
+        var result = StableRelease.Select(Response(series), Version.Parse(current));
+        if (offered) Assert.Equal($"v{series} Release", result?.Label);
+        else Assert.Null(result);
+    }
+
+    [Fact]
+    public void RejectsDraftsPreviewsWrongAssetsAndExternalLinks()
+    {
+        var current = new Version(2, 0, 1, 1);
+        foreach (var response in new[] { Response(draft: true), Response(preview: true),
+            Response(asset: "other.exe"), Response(asset: ""), Response(page: "https://example.org/releases/latest"),
+            Response(title: "v2.0 Beta 3.1") })
+            Assert.Null(StableRelease.Select(response, current));
+    }
+
+    private static JsonElement Response(string series = "2.0", bool draft = false, bool preview = false,
+        string? asset = null, string? page = null, string? title = null) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            draft, prerelease = preview, name = title ?? $"v{series} Release",
+            assets = asset == "" ? [] : new[] { new { name = asset ?? $"AstralStation-v{series}-Release-Setup.exe" } },
+            html_url = page ?? StableRelease.Repository + "/releases/latest"
+        });
+}
