@@ -1,3 +1,4 @@
+using AstralStation.Monitoring;
 using AstralStation.Launch;
 using Microsoft.Win32;
 using System.Diagnostics;
@@ -124,9 +125,12 @@ public sealed class DesktopHost : IDisposable
         if (File.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", "/select," + Quote(Path.GetFullPath(path))) { UseShellExecute = true });
         else { string folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!; if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("所在目录不存在。"); Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); }
     }
-    public static bool Focus(LaunchTask task, WindowsProcessHost processes)
+    public static bool Focus(LaunchTask task, WatchSnapshot snapshot)
     {
-        var names = task.ProcessNames.ToHashSet(StringComparer.OrdinalIgnoreCase); var ids = processes.Snapshot().Where(p => names.Contains(p.Name)).Select(p => (uint)p.Id).ToHashSet(); nint found = 0;
+        var key = WatchTarget.KeyOf(task);
+        var ids = snapshot.Games.Where(g => g.Key == key && !g.ConfirmingExit && SteamBridge.Identity(g.Process.Id) == g.Process)
+            .Select(g => (uint)g.Process.Id).ToHashSet();
+        nint found = 0;
         EnumWindows((hwnd, _) => { GetWindowThreadProcessId(hwnd, out var pid); if (!ids.Contains(pid) || !IsWindowVisible(hwnd) || GetWindow(hwnd, 4) != 0 || (GetWindowLongPtrW(hwnd, -20).ToInt64() & 0x80) != 0) return true; DwmGetWindowAttribute(hwnd, 14, out int cloaked, 4); if (cloaked != 0) return true; found = hwnd; return false; }, 0);
         if (found == 0) return false;
         if (IsIconic(found)) ShowWindow(found, 9); SetForegroundWindow(found); return true;

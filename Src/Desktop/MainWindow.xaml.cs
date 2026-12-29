@@ -211,7 +211,7 @@ public sealed partial class MainWindow : Window
             if (!request.Attempted)
             {
                 if (Scheduler.Seconds >= request.Deadline) request.Attempted = true;
-                else try { if (DesktopHost.Focus(request.Task, session.Processes)) request.Attempted = true; } catch { request.Attempted = true; }
+                else try { if (DesktopHost.Focus(request.Task, session.Snapshot)) request.Attempted = true; } catch { request.Attempted = true; }
             }
         }
         if (!CanClose) { CancelCountdown(); return; }

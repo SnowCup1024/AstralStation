@@ -86,8 +86,14 @@ public static class TaskEditor
             session.DiscoveryCancellation = cancellation;
             async Task Identify()
             {
-                try { var result = await session.Processes.DiscoverAsync(path.Text, new Progress<string>(s => status.Text = s), cancellation.Token); if (!cancellation.IsCancellationRequested) processes.Text = string.Join("; ", result.ExactMatch is not null ? [result.ExactMatch] : result.Names); status.Text = string.IsNullOrWhiteSpace(result.Notice) ? (cancellation.IsCancellationRequested ? "已取消识别，清理已结束。" : "识别完成，请核对目标进程。") : result.Notice; }
-                catch (OperationCanceledException) { status.Text = "已取消识别，临时进程清理已结束。"; }
+                try
+                {
+                    status.Text = "正在识别进程…";
+                    var names = await session.Monitor.DiscoverAsync(path.Text, args.Text, directory.Text, cancellation.Token);
+                    if (names.Length > 0) processes.Text = string.Join("; ", names);
+                    status.Text = names.Length == 0 ? "未识别到目标，请手动填写。" : "识别完成，请核对目标进程。";
+                }
+                catch (OperationCanceledException) { status.Text = "已取消识别。"; }
                 catch (Exception ex) { status.Text = ex.Message; }
                 finally { detect.IsEnabled = discover.IsEnabled = browse.IsEnabled = dialog.IsPrimaryButtonEnabled = true; cancelDiscovery.IsEnabled = false; session.DiscoveryCancellation = null; cancellation.Dispose(); cancellation = null; }
             }

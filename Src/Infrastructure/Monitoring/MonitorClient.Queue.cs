@@ -6,6 +6,36 @@ namespace AstralStation.Services;
 
 public sealed partial class MonitorClient
 {
+    public async Task<string[]> DiscoverAsync(string path, string arguments, string directory, CancellationToken token)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException("启动文件不存在。");
+        await ConnectForQueue();
+        var probe = new DiscoveryProbe(Guid.NewGuid(), Path.GetFullPath(path));
+        async Task<WatchSnapshot> Sample() =>
+            (await MonitorProtocol.Exchange(root, new(WatchAction.Discover, [], Probe: probe), token)).Snapshot;
+        await Sample();
+        token.ThrowIfCancellationRequested();
+        using var process = WindowsProcessHost.Start(path, true, arguments, directory);
+        if (process != null)
+        {
+            var identity = SteamBridge.Identity(process.Id);
+            try { identity ??= new(process.Id, process.StartTime.ToFileTimeUtc(), probe.Entry); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            probe = probe with { Launcher = identity };
+        }
+        long start = Environment.TickCount64;
+        while (Environment.TickCount64 - start < 15000)
+        {
+            await Task.Delay(250, token);
+            var games = (await Sample()).Games.Where(g =>
+                g.Key.ToLowerInvariant() is not ("cmd" or "powershell" or "pwsh" or "conhost")).ToArray();
+            if (games.Length == 0 || Environment.TickCount64 - start < 2500) continue;
+            var children = games.Where(g => g.Process.Id != probe.Launcher?.Id).ToArray();
+            return (children.Length > 0 ? children : games).Select(g => g.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        return [];
+    }
+
     public Task<List<LaunchTask>> FindRecommendations(CancellationToken token = default)
         => Task.Run(() => Recommendations.Detect(token, monitoring: true, steamConfig: SteamConfigPath), token);
     public Task SyncRecommendations(List<LaunchTask> recommendations) => SyncQueue(QueueTasks(), recommendations);
