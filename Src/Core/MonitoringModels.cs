@@ -64,3 +64,18 @@ public sealed class MonitorRecord
 }
 
 public sealed record MonitorStatus(string Version, int ProcessId, DateTimeOffset UpdatedAt, int ActiveCount, string? Error, string? SteamLinkState = null);
+
+// Created is a Windows FILETIME. Never compare a PID alone across observations.
+public sealed record ProcessIdentity(int Id, long Created, string Path)
+{
+    public DateTimeOffset Started => DateTimeOffset.FromFileTime(Created);
+}
+public sealed record WatchTarget(string Key, string Name, string Path, string QueueId, int ResetSeconds);
+public sealed record ObservedGame(string Key, ProcessIdentity Process, bool ConfirmingExit = false);
+public sealed record WatchSnapshot(long Revision, ObservedGame[] Games, string[] Uncertain)
+{
+    public static readonly WatchSnapshot Empty = new(0, [], []);
+}
+public enum WatchAction { Query, Observe, Release, Discover, Refresh }
+public sealed record WatchRequest(WatchAction Action, WatchTarget[] Targets, int Protocol = 1);
+public sealed record WatchReply(int Protocol, MonitorStatus Status, WatchSnapshot Snapshot, string? Failure = null);

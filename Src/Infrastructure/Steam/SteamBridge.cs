@@ -31,7 +31,6 @@ public sealed class SteamRuntime
         return value;
     }
 }
-public sealed record ProcessIdentity(int Id, long Created, string Path);
 public sealed record BridgeStatus(int Protocol, int ProcessId, long Created, string Executable, string GamePath, string Session, bool SeenGame, string State, string? Error);
 internal sealed record SteamAttachRequest(int Schema, string Id, string GamePath, DateTimeOffset RequestedAt);
 
