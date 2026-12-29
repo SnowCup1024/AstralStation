@@ -29,7 +29,21 @@
           </Grid>
         </Button>
         <ContentControl x:Name="formHost" HorizontalContentAlignment="Stretch">
-          <StackPanel x:Name="form" Spacing="12" Visibility="Collapsed"/>
+          <StackPanel x:Name="form" Spacing="6" Visibility="Collapsed">
+            <TextBlock x:Name="configuration" Style="{StaticResource SupportingText}" Margin="0,0,0,10"/>
+            <Expander x:Name="pathsSection" Header="1   账号与路径" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <StackPanel x:Name="basics" Spacing="12"/>
+            </Expander>
+            <Expander x:Name="exeSection" Header="2   EXE 占位文件" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <StackPanel x:Name="executable" Spacing="12"/>
+            </Expander>
+            <Expander x:Name="manifestSection" Header="3   ACF 清单" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <StackPanel x:Name="manifest" Spacing="12"/>
+            </Expander>
+            <Expander x:Name="optionsSection" Header="4   Steam 启动选项" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <StackPanel x:Name="launching" Spacing="12"/>
+            </Expander>
+          </StackPanel>
         </ContentControl>
       </StackPanel>
     </ScrollViewer>
