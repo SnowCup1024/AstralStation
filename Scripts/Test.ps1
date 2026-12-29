@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('All', 'Version', 'Scheduler')]
+    [ValidateSet('All', 'Version', 'History', 'Scheduler')]
     [string]$Suite = 'All'
 )
 $ErrorActionPreference = 'Stop'

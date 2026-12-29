@@ -1,0 +1,78 @@
+using AstralStation.Launch;
+using AstralStation.Monitoring;
+
+namespace AstralStation.Tests;
+
+public class HistoryTests : TestDirectory
+{
+    private static readonly DateTime Noon = new(2024, 2, 29, 12, 0, 0, DateTimeKind.Local);
+
+    private LaunchRecord Interval(int start, int end) => new()
+    {
+        Name = "Game", Path = Path.Combine(Root, "game.exe"), Date = "2024-02-29",
+        Time = Noon.AddSeconds(start).ToString("yyyy-MM-dd HH:mm:ss"),
+        EndTime = Noon.AddSeconds(end).ToString("yyyy-MM-dd HH:mm:ss")
+    };
+
+    [Theory]
+    [InlineData(0, 600, 600)]
+    [InlineData(300, 900, 900)]
+    [InlineData(780, 1380, 1200)]
+    [InlineData(200, 300, 600)]
+    public void CountsOnlyTheUnionRegardlessOfInputOrder(int start, int end, int seconds)
+    {
+        var card = Assert.Single(CalendarMerger.Merge([Interval(start, end), Interval(0, 600)]));
+        Assert.Equal(TimeSpan.FromSeconds(seconds), card.ObservedDuration);
+    }
+
+    [Fact]
+    public void SeparatesDifferentGamesAndFiveMinuteGaps()
+    {
+        var other = Interval(0, 60);
+        other.Path = Path.Combine(Root, "other.exe");
+        Assert.Equal(3, CalendarMerger.Merge([other, Interval(0, 60), Interval(360, 420)]).Count);
+    }
+
+    [Theory]
+    [InlineData(2024, 3, 1, 3, "2024-02-29")]
+    [InlineData(2024, 3, 1, 4, "2024-03-01")]
+    [InlineData(2025, 1, 1, 0, "2024-12-31")]
+    public void UsesLocalResetAcrossDateBoundaries(int year, int month, int day, int hour, string expected) =>
+        Assert.Equal(expected, LaunchTask.Cycle(new DateTime(year, month, day, hour, 0, 0), 14400));
+
+    private MonitorRecord Session() => new()
+    {
+        Game = new() { Path = Path.Combine(Root, "game.exe"), ProcessName = "game", QueueTaskId = "task" },
+        ProcessId = 42, CreatedUtcTicks = Noon.ToFileTimeUtc(), ResetSeconds = 0,
+        StartedAt = Noon, LastSeenAt = Noon.AddMilliseconds(12500)
+    };
+
+    [Fact]
+    public void CombinesLegacyShortcutWithMonitorAndPreservesFractionalSeconds()
+    {
+        var store = new LaunchStore(Root);
+        var legacy = Interval(0, 10);
+        legacy.Path = Path.Combine(Root, "shortcut.lnk");
+        var task = new LaunchTask { Id = "task", Name = legacy.Name, Path = legacy.Path, ProcessNames = ["game"] };
+        MonitorData.Atomic(Path.Combine(Root, "History", legacy.Date + ".json"), new { Entries = new[] { legacy } });
+        var session = Session();
+        session.EndedAt = session.LastSeenAt;
+        MonitorData.SaveRecord(Root, session);
+        var result = new HistoryQuery(store).Read(Noon, true, 0, [task])!;
+        Assert.Empty(result.Errors);
+        var record = Assert.Single(result.Records);
+        Assert.Equal(TimeSpan.FromMilliseconds(12500), record.ObservedDuration);
+        Assert.Contains("启动队列", record.Source);
+        Assert.Contains("进程监测", record.Source);
+    }
+
+    [Fact]
+    public void MissingCheckpointCannotExtendOrKeepAnInterruptedSessionRunning()
+    {
+        var store = new LaunchStore(Root);
+        MonitorData.SaveRecord(Root, Session());
+        var record = Assert.Single(new HistoryQuery(store).Read(Noon, true, 0, [])!.Records);
+        Assert.DoesNotContain("运行中", record.Note);
+        Assert.Equal(TimeSpan.FromMilliseconds(12500), record.ObservedDuration);
+    }
+}
