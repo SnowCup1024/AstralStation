@@ -50,10 +50,16 @@ public sealed partial class MonitorClient(string root)
 
     public async Task ReleaseQueue()
     {
-        if (!requested) return;
-        requested = false;
-        try { await MonitorProtocol.Exchange(root, new(WatchAction.Release, []), default); }
+        await lifecycle.WaitAsync();
+        try
+        {
+            if (!requested) return;
+            requested = false;
+            latest = null;
+            await MonitorProtocol.Exchange(root, new(WatchAction.Release, []), default);
+        }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine(ex); } // Lease expires on disconnect.
+        finally { lifecycle.Release(); }
     }
 
     private WatchReply? latest;
@@ -63,6 +69,7 @@ public sealed partial class MonitorClient(string root)
         // Every exchange returns the full state, including the first one after a disconnect.
         WatchReply reply;
         try { reply = await MonitorProtocol.Exchange(root, request, token); }
+        catch (TimeoutException) { requested = false; latest = null; throw; }
         catch { latest = null; throw; }
         var previous = latest;
         latest = reply;

@@ -48,7 +48,7 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
     public sealed record Transfer(int Schema, bool Paused, bool Delay, TransferRun? Active, List<TransferRun> Manual, List<TransferRun> Detached, Dictionary<string, string> Attempted);
     public Transfer Capture()
     {
-        TransferRun Copy(Run run) => new(run.Task.Clone(), Math.Max(0, run.Deadline - (delay && ReferenceEquals(run, active) && paused ? pausedAt : Seconds)), run.Running, run.Recorded, run.LaunchedAt, run.ClearedCycle, run.RecordId, run.RecordDate);
+        TransferRun Copy(Run run) => new(run.Task.Clone(), Math.Max(0, run.Deadline - (delay && ReferenceEquals(run, active) && paused ? pausedAt : Clock)), run.Running, run.Recorded, run.LaunchedAt, run.ClearedCycle, run.RecordId, run.RecordDate);
         return new Transfer(1, UserPaused, delay, active is null ? null : Copy(active), manual.Values.Select(Copy).ToList(), detached.Select(Copy).ToList(), new(attempted));
     }
 
@@ -58,7 +58,7 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
         Run Copy(TransferRun item)
         {
             item.Task.Validate();
-            return new(item.Task, Seconds + item.Remaining) { Running = item.Running, Recorded = item.Recorded, LaunchedAt = item.LaunchedAt, ClearedCycle = item.ClearedCycle, RecordId = item.RecordId, RecordDate = item.RecordDate, Serial = ++serial };
+            return new(item.Task, Clock + item.Remaining) { Running = item.Running, Recorded = item.Recorded, LaunchedAt = item.LaunchedAt, ClearedCycle = item.ClearedCycle, RecordId = item.RecordId, RecordDate = item.RecordDate, Serial = ++serial };
         }
         active = value.Active is null ? null : Copy(value.Active); delay = value.Delay;
         foreach (var item in value.Manual) manual.Add(item.Task.Id, Copy(item));
@@ -71,6 +71,18 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
     public bool UserPaused { get; private set; }
     public bool Managing { get; private set; }
     public static double Seconds => (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
+    private double? disconnectedAt;
+    private double stalled;
+    private double Clock => (disconnectedAt ?? Seconds) - stalled;
+    public void SetConnected(bool connected)
+    {
+        if (!connected) disconnectedAt ??= Seconds;
+        else if (disconnectedAt is double start)
+        {
+            stalled += Seconds - start;
+            disconnectedAt = null;
+        }
+    }
     public WatchTarget[] Targets() => store.Tasks.Concat(detached.Select(r => r.Task))
         .DistinctBy(WatchTarget.KeyOf).SelectMany(WatchTarget.For).ToArray();
 
@@ -82,8 +94,8 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
     public void SetPause(bool user, bool management)
     {
         UserPaused = user; Managing = management; bool next = user || management || store.Error is not null;
-        if (next && !paused) pausedAt = Seconds;
-        if (!next && paused && active is not null && delay) active.Deadline += Seconds - pausedAt;
+        if (next && !paused) pausedAt = Clock;
+        if (!next && paused && active is not null && delay) active.Deadline += Clock - pausedAt;
         paused = next;
     }
     private void Detected(Run run, DateTime now, bool detachedRun = false)
@@ -105,26 +117,26 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
     private void Launch(Run run)
     {
         Launching = true;
-        try { var started = DateTime.Now; processes.Launch(run.Task); run.LaunchedHere = true; run.LaunchedAt = started; run.Deadline = Seconds + run.Task.TimeoutSeconds; }
+        try { var started = DateTime.Now; processes.Launch(run.Task); run.LaunchedHere = true; run.LaunchedAt = started; run.Deadline = Clock + run.Task.TimeoutSeconds; }
         finally { Launching = false; }
     }
     public List<RunEvent> TakeEvents() { var result = events.ToList(); events.Clear(); return result; }
     public void Tick(WatchSnapshot snapshot)
     {
-        if (Launching || store.Error is not null) return;
+        if (Launching || disconnectedAt.HasValue || store.Error is not null) return;
         var now = DateTime.Now;
         foreach (var pair in manual.ToArray())
         {
             var run = pair.Value;
             if (Unknown(run.Task, snapshot)) continue;
             if (Present(run.Task, snapshot)) Detected(run, now);
-            else if (run.Running || Seconds >= run.Deadline) { if (run.Running) Finished(run, now); store.Log((run.Running ? "手动启动进程已退出：" : "手动启动检测超时：") + run.Task.Name); Completed(run, now); manual.Remove(pair.Key); }
+            else if (run.Running || Clock >= run.Deadline) { if (run.Running) Finished(run, now); store.Log((run.Running ? "手动启动进程已退出：" : "手动启动检测超时：") + run.Task.Name); Completed(run, now); manual.Remove(pair.Key); }
         }
         foreach (var run in detached.ToArray())
         {
             if (Unknown(run.Task, snapshot)) continue;
             if (Present(run.Task, snapshot)) Detected(run, now, true);
-            else if (run.Running || Seconds >= run.Deadline) { if (run.Running) Finished(run, now); store.Log("原任务监测结束：" + run.Task.Name); detached.Remove(run); }
+            else if (run.Running || Clock >= run.Deadline) { if (run.Running) Finished(run, now); store.Log("原任务监测结束：" + run.Task.Name); detached.Remove(run); }
         }
         if (paused && (active is null || delay)) return;
         if (active is null)
@@ -132,14 +144,14 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
             foreach (var task in store.Tasks.Where(t => !manual.ContainsKey(t.Id)))
             {
                 if (Unknown(task, snapshot)) return;
-                if (Present(task, snapshot)) { active = new(task, Seconds); delay = false; break; }
-                if (!store.Done(task, now) && attempted.GetValueOrDefault(task.Id) != task.Cycle(now)) { active = new(task, Seconds + task.DelaySeconds); delay = true; break; }
+                if (Present(task, snapshot)) { active = new(task, Clock); delay = false; break; }
+                if (!store.Done(task, now) && attempted.GetValueOrDefault(task.Id) != task.Cycle(now)) { active = new(task, Clock + task.DelaySeconds); delay = true; break; }
             }
         }
         if (active is not { } current || Unknown(current.Task, snapshot)) return;
         if (Present(current.Task, snapshot)) { Detected(current, now); delay = false; return; }
         if (current.Running) { Finished(current, now); store.Log("进程已退出：" + current.Task.Name); Completed(current, now); active = null; return; }
-        if (Seconds < current.Deadline) return;
+        if (Clock < current.Deadline) return;
         if (delay)
         {
             try { Launch(current); }
@@ -159,7 +171,7 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
             if (!existing.Running || Present(existing.Task, snapshot)) return;
             Finished(existing, DateTime.Now); if (!manual.Remove(task.Id)) active = null;
         }
-        var run = new Run(task, Seconds + task.TimeoutSeconds);
+        var run = new Run(task, Clock + task.TimeoutSeconds);
         if (Present(task, snapshot)) Detected(run, DateTime.Now);
         else
         {
@@ -198,8 +210,8 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
             if (store.Error is not null) return ("队列已停止", "请检查", "");
             if (active is { } current)
             {
-                if (delay) return (paused ? "已暂停" : "下一项", $"{Math.Max(0, Math.Ceiling(current.Deadline - (paused ? pausedAt : Seconds)))} 秒", current.Task.Name);
-                return (current.Running ? "运行中" : "等待进程", current.Running ? "监测中" : $"{Math.Max(0, Math.Ceiling(current.Deadline - Seconds))} 秒", current.Task.Name);
+                if (delay) return (paused ? "已暂停" : "下一项", $"{Math.Max(0, Math.Ceiling(current.Deadline - (paused ? pausedAt : Clock)))} 秒", current.Task.Name);
+                return (current.Running ? "运行中" : "等待进程", current.Running ? "监测中" : $"{Math.Max(0, Math.Ceiling(current.Deadline - Clock))} 秒", current.Task.Name);
             }
             var running = manual.Values.FirstOrDefault() ?? detached.FirstOrDefault();
             if (running is not null) return ("运行中", running.Running ? "监测中" : "等待进程", running.Task.Name);
@@ -214,7 +226,7 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
         bool done = store.Done(task, DateTime.Now); var run = manual.GetValueOrDefault(task.Id) ?? (active?.Task.Id == task.Id && !delay ? active : null);
         if (run is not null) return run.Running ? "运行中" : "等待进程";
         if (done) return "";
-        if (active?.Task.Id == task.Id && delay) return paused ? $"已暂停 · 剩余 {Math.Max(0, Math.Ceiling(active.Deadline - pausedAt))} 秒" : $"{Math.Max(0, Math.Ceiling(active.Deadline - Seconds))} 秒后启动";
+        if (active?.Task.Id == task.Id && delay) return paused ? $"已暂停 · 剩余 {Math.Max(0, Math.Ceiling(active.Deadline - pausedAt))} 秒" : $"{Math.Max(0, Math.Ceiling(active.Deadline - Clock))} 秒后启动";
         return attempted.GetValueOrDefault(task.Id) == task.Cycle(DateTime.Now) ? "本周期已跳过 · 可重试" : "尚未启动";
     }
 }

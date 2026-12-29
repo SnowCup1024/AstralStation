@@ -23,6 +23,7 @@ internal sealed class MonitorEngine(string root)
     private DateTimeOffset checkpoint;
     private bool loaded, recovered;
     private DateTimeOffset previousScan;
+    private Task steamCheck = Task.CompletedTask;
     private readonly SteamLinkController steam = new(readConfig: () => MonitorData.ReadConfig(root));
     public string? Error { get; set; }
     private readonly string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
@@ -52,7 +53,7 @@ internal sealed class MonitorEngine(string root)
                     var config = MonitorData.ReadConfig(root);
                     if (!config.Enabled && !Hub.Leased) break;
                     if (!config.Enabled) { config.Games.Clear(); config.SteamLinkEnabled = false; }
-                    Error = null; await Tick(config, cancellation);
+                    Error = null; Tick(config, cancellation);
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { break; }
                 catch (Exception ex) { Error = "监测暂停，可在设置检查数据或权限：" + ex.Message; pending?.TrySetResult(Error); }
@@ -71,9 +72,11 @@ internal sealed class MonitorEngine(string root)
                     foreach (var record in active.ToArray()) Finish(record, record.LastSeenAt, "已停止监测");
                 Checkpoint();
             }
+            try { await steamCheck; }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         }
     }
-    private async Task Tick(MonitorConfig config, CancellationToken cancellation)
+    private void Tick(MonitorConfig config, CancellationToken cancellation)
     {
         var now = DateTimeOffset.Now;
         var found = new Dictionary<(string Game, int Pid, long Created), MonitorGame>();
@@ -128,7 +131,8 @@ internal sealed class MonitorEngine(string root)
         previousScan = now;
         recovered = true;
         if (changed || (active.Count > 0 && now - checkpoint >= TimeSpan.FromSeconds(30))) Checkpoint();
-        await steam.Tick(config, found.Values.ToArray(), uncertain.Contains("Endfield"), now, cancellation);
+        if (steamCheck.IsCompleted)
+            steamCheck = steam.Tick(config, found.Values.ToArray(), uncertain.Contains("Endfield"), now, cancellation);
         if (uncertain.Count > 0) Error = "部分进程身份无法确认。";
     }
     private void Finish(MonitorRecord record, DateTimeOffset end, string reason)

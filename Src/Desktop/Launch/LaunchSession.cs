@@ -47,6 +47,7 @@ public sealed class LaunchSession : IDisposable
     private async Task<WatchSnapshot> ReadSnapshot()
     {
         var targets = Scheduler.Targets();
+        if (targets.Length == 0 && DiscoveryCancellation != null) return WatchSnapshot.Empty;
         if (targets.Length == 0) { await Monitor.ReleaseQueue(); return WatchSnapshot.Empty; }
         await Monitor.ConnectForQueue();
         return await Monitor.Observe(new(WatchAction.Observe, targets));
@@ -58,6 +59,7 @@ public sealed class LaunchSession : IDisposable
         int before = ++generation;
         var snapshot = await ReadSnapshot();
         if (disposed || before != generation) return;
+        Scheduler.SetConnected(true);
         Snapshot = snapshot;
         Execute(() =>
         {
@@ -80,6 +82,7 @@ public sealed class LaunchSession : IDisposable
                 try { snapshot = await ReadSnapshot(); }
                 catch (Exception ex)
                 {
+                    Scheduler.SetConnected(false);
                     MonitorError = "后台监测不可用，队列已暂停：" + ex.Message;
                     return;
                 }
@@ -88,6 +91,7 @@ public sealed class LaunchSession : IDisposable
                 {
                     MonitorError = snapshot.Uncertain.Length == 0 ? null : "部分游戏进程无法确认，请检查监测目标。";
                     Snapshot = snapshot;
+                    Scheduler.SetConnected(true);
                     Scheduler.Tick(snapshot);
                 }
             }
