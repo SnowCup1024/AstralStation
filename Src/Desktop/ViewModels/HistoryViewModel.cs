@@ -41,10 +41,15 @@ internal sealed class HistoryViewModel(LaunchStore store)
     }
 }
 
-internal sealed class HistoryText(LaunchRecord record)
+public sealed class HistoryText(LaunchRecord record)
 {
+    public string Name => record.Name;
+    public string Path => record.Path;
+    public string Origin => string.Join(" · ", new[] { record.Source, record.Note }.Where(part => part.Length > 0));
+    public string DurationText => record.ObservedDuration is TimeSpan time ? FormatDuration(time) : "时长未知";
     public string Range => Format(record.Time) + (string.IsNullOrEmpty(record.EndTime) ? "" : " — " + Format(record.EndTime));
-    public string Summary => Range + (record.ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "")
+    public string TimeText => Range + (record.ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "");
+    public string Summary => TimeText
         + (record.ObservedDuration is TimeSpan duration ? (record.EndTime.Length == 0 ? " · 已记录 " : " · 共 ") + FormatDuration(duration) : "");
     public string CopyText => $"{record.Name}\n{record.Path}\n{record.Date}\n{Summary}\n{record.Source}" + (record.Note.Length == 0 ? "" : "\n" + record.Note);
     private string Format(string stamp)

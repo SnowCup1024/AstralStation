@@ -66,31 +66,32 @@ public sealed partial class HistoryView : UserControl
         for (int row = 0; row <= weeks; row++) calendar.RowDefinitions.Add(new() { Height = new(38) });
         string[] weekdays = ["一", "二", "三", "四", "五", "六", "日"];
         for (int i = 0; i < 7; i++) { var label = new TextBlock { Text = weekdays[i], HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; calendar.Children.Add(label); Grid.SetColumn(label, i); }
+        var blue = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 65, 105, 193));
+        var white = new SolidColorBrush(Microsoft.UI.Colors.White);
         for (int day = 1; day <= days; day++)
         {
             string key = model.Month.AddDays(day - 1).ToString("yyyy-MM-dd");
             bool hasRecord = model.Snapshot.Dates.BinarySearch(key, StringComparer.Ordinal) >= 0;
             bool isToday = key == DateTime.Today.ToString("yyyy-MM-dd");
-            var face = new Grid { Width = 28, Height = 34 };
-            face.Children.Add(new TextBlock
-            {
-                Text = day.ToString(), HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontWeight = isToday ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal
-            });
-            if (hasRecord) face.Children.Add(new TextBlock
-            {
-                Text = "•", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, -3)
-            });
             var button = new ToggleButton
             {
-                Tag = key, IsChecked = key == model.Selected, Content = face, Padding = new(0),
-                MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch,
-                IsEnabled = hasRecord || isToday, CornerRadius = new(6), BorderThickness = new(isToday ? 2 : 0)
+                Tag = key, IsChecked = key == model.Selected, Content = day.ToString(), Padding = new(0),
+                Width = 35, Height = 35, MinWidth = 0, MinHeight = 0, CornerRadius = new(18),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                IsEnabled = hasRecord || isToday, BorderThickness = new(hasRecord ? 1.5 : 0),
+                FontWeight = isToday ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
             };
-            if (isToday) button.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-            if (!hasRecord && !isToday) button.Opacity = .62;
+            if (hasRecord || isToday)
+            {
+                button.BorderBrush = blue;
+                foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
+                {
+                    button.Resources["ToggleButtonBackground" + state] = blue;
+                    button.Resources["ToggleButtonBorderBrush" + state] = blue;
+                    button.Resources["ToggleButtonForeground" + state] = white;
+                }
+            }
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button,
                 key + (isToday ? " 今天" : "") + (hasRecord ? " 有运行记录" : ""));
             button.Click += (_, _) =>
@@ -141,26 +142,12 @@ public sealed partial class HistoryView : UserControl
             foreach (var record in day)
             {
                 var text = new HistoryText(record);
-                var panel = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-                panel.Children.Add(new TextBlock { Text = record.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    TextTrimming = TextTrimming.CharacterEllipsis });
-                panel.Children.Add(new TextBlock { Text = text.Range, Style = (Style)Application.Current.Resources["SupportingText"] });
-                if (record.Note.Length > 0)
-                    panel.Children.Add(new TextBlock { Text = record.Note, FontSize = 13, TextWrapping = TextWrapping.Wrap });
-                var row = new Grid { ColumnSpacing = 12, Padding = new(0, 10, 0, 10) };
-                row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new());
-                row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-                var icon = new GameIcon { Path = record.Path };
-                var elapsed = new TextBlock { Text = record.ObservedDuration is TimeSpan time ? HistoryText.FormatDuration(time) : "—",
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-                row.Children.Add(icon);
-                row.Children.Add(panel);
-                row.Children.Add(elapsed);
-                Grid.SetColumn(panel, 1);
-                Grid.SetColumn(elapsed, 2);
-                var item = new ListViewItem { Content = row, Tag = record, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                ToolTipService.SetToolTip(item, text.CopyText);
+                var item = new ListViewItem
+                {
+                    Content = text, Tag = record, Padding = new(0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    ContentTemplate = (DataTemplate)Resources["RunEntry"]
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, text.CopyText);
                 records.Items.Add(item);
                 if (!string.IsNullOrEmpty(selectedId) && record.Id == selectedId) records.SelectedItem = item;
             }
