@@ -25,6 +25,7 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
             {
                 double width = Math.Min(preferredWidth ?? double.PositiveInfinity, root.ActualWidth * .9);
                 double height = root.ActualHeight * .9;
+                if (preferredWidth.HasValue) dialog.Resources["ContentDialogMinWidth"] = width;
                 dialog.Resources["ContentDialogMaxWidth"] = width;
                 dialog.Resources["ContentDialogMaxHeight"] = height;
                 FrameworkElement? Find(DependencyObject node)
@@ -36,6 +37,7 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
                 }
                 if (Find(dialog) is { } panel)
                 {
+                    if (preferredWidth.HasValue) panel.MinWidth = width;
                     panel.MaxWidth = panel.Width = width;
                     panel.MaxHeight = height;
                     if (expand) panel.Height = height;

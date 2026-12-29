@@ -110,37 +110,51 @@ public static class TaskEditor
         using var detectionCancellation = new CancellationTokenSource();
         Task? detectionWork = null;
         var detectionLabel = new TextBlock { Text = "正在检测游戏…", TextWrapping = TextWrapping.Wrap };
-        var detectedList = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 240, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var detectedList = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 414, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         detectedList.ItemTemplate = (DataTemplate)Application.Current.Resources["DetectedTaskTemplate"];
-        var detectionPanel = new StackPanel { Spacing = 12, Visibility = Visibility.Collapsed };
+        var detectionPanel = new Grid { RowSpacing = 12, Visibility = Visibility.Collapsed };
+        detectionPanel.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        detectionPanel.RowDefinitions.Add(new());
+        Grid.SetRow(detectedList, 1);
         Grid.SetRow(detectionPanel, 1);
         body.Children.Add(detectionPanel);
         detectionPanel.Children.Add(detectionLabel);
         detectionPanel.Children.Add(detectedList);
-        detectedList.SelectionChanged += (_, _) => { if (detecting) dialog.IsPrimaryButtonEnabled = detectedList.SelectedItems.Count > 0; };
+        void UpdateSelection()
+        {
+            int count = detectedList.SelectedItems.Count;
+            dialog.IsPrimaryButtonEnabled = !detecting || count > 0;
+            dialog.PrimaryButtonText = !detecting ? "添加" : count == 0 ? "添加所选" : $"添加所选 ({count})";
+        }
+        detectedList.SelectionChanged += (_, _) => { if (detecting) UpdateSelection(); };
         async Task Detect()
         {
             try
             {
                 var found = await Task.Run(() => Recommendations.Detect(detectionCancellation.Token));
                 if (detectionCancellation.IsCancellationRequested) return;
-                detectedList.ItemsSource = found.Where(t => !session.Store.Tasks.Any(old => string.Equals(System.IO.Path.GetFullPath(old.Path), t.Path, StringComparison.OrdinalIgnoreCase))).ToList();
-                detectionLabel.Text = detectedList.Items.Count == 0 ? "未找到新游戏。" : "选择游戏，默认每日 04:00 重置。";
+                var existing = session.Store.Tasks.Select(t => Path.GetFullPath(t.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                detectedList.ItemsSource = found.Where(t => !existing.Contains(t.Path))
+                    .Select((task, index) => new TaskRow(task, index + 1)).ToList();
+                detectionLabel.Text = detectedList.Items.Count == 0
+                    ? "没有找到尚未加入任务库的游戏。可以返回手动添加，浏览选择启动文件。"
+                    : $"找到 {detectedList.Items.Count} 款新游戏。勾选要加入今日队列的游戏，稍后可在任务库调整顺序。";
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { detectionLabel.Text = ex.Message; }
         }
-        detect.Click += (_, _) =>
+        void ToggleDetection()
         {
             detecting = !detecting;
+            heading.Text = detecting ? "检测已安装游戏" : title;
             detect.Content = detecting ? "返回手动添加" : "检测已安装游戏";
             form.Visibility = detecting ? Visibility.Collapsed : Visibility.Visible;
             detectionPanel.Visibility = detecting ? Visibility.Visible : Visibility.Collapsed;
             status.Text = "";
-            dialog.PrimaryButtonText = detecting ? "添加所选" : "添加";
-            dialog.IsPrimaryButtonEnabled = !detecting || detectedList.SelectedItems.Count > 0;
+            UpdateSelection();
             if (detecting && detectionWork is null) detectionWork = Detect();
-        };
+        }
+        detect.Click += (_, _) => ToggleDetection();
         CancellationTokenSource? cancellation = null; Task? discovery = null; bool accepted = false;
         browse.Click += async (_, _) =>
         {
@@ -188,7 +202,7 @@ public static class TaskEditor
         dialog.Closing += async (_, e) => { detectionCancellation.Cancel(); if (detectionWork is { IsCompleted: false }) { var deferral = e.GetDeferral(); await detectionWork; deferral.Complete(); } };
         dialog.PrimaryButtonClick += (_, e) =>
         {
-            if (detecting) { detectedSelection = detectedList.SelectedItems.Cast<LaunchTask>().ToList(); e.Cancel = detectedSelection.Count == 0; return; }
+            if (detecting) { detectedSelection = detectedList.SelectedItems.Cast<TaskRow>().Select(row => row.Task).ToList(); e.Cancel = detectedSelection.Count == 0; return; }
             try
             {
                 if (double.IsNaN(delay.Value) || double.IsNaN(timeout.Value) || delay.Value != Math.Floor(delay.Value) || timeout.Value != Math.Floor(timeout.Value)) throw new InvalidDataException("等待时间必须为整数。");

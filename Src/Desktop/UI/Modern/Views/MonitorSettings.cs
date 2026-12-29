@@ -173,7 +173,13 @@ public sealed class MonitorSettings : UserControl
     {
         using var cancellation = new CancellationTokenSource();
         var label = new TextBlock { Text = "正在检测已安装游戏…", TextWrapping = TextWrapping.Wrap };
-        var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 300 };
+        var list = new ListView
+        {
+            SelectionMode = ListViewSelectionMode.Multiple,
+            MaxHeight = 414,
+            ItemTemplate = (DataTemplate)Application.Current.Resources["DetectedTaskTemplate"],
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
         var panel = new StackPanel { Spacing = 12 }; panel.Children.Add(label); panel.Children.Add(list);
         var dialog = new ContentDialog { Title = "推荐添加进程监测", Content = panel, PrimaryButtonText = "添加所选", CloseButtonText = "取消", IsPrimaryButtonEnabled = false };
         list.SelectionChanged += (_, _) =>
@@ -192,16 +198,16 @@ public sealed class MonitorSettings : UserControl
                 foreach (var task in found.Where(t => !config.Games.Any(g => string.Equals(g.Path, t.Path, StringComparison.OrdinalIgnoreCase))))
                 {
                     var game = MonitorClient.RecommendedGame(task, client.RecommendedReset(task));
-                    list.Items.Add(new ListViewItem { Content = new TextBlock { Text = task.Name + " · 每日 " + game.ResetLabel + " 重置\n" + task.Path, TextWrapping = TextWrapping.Wrap }, Tag = game });
+                    list.Items.Add(game);
                 }
-                label.Text = list.Items.Count == 0 ? "没有找到尚未加入的推荐游戏。" : "选择要加入监测的游戏；已移除的推荐也可以在这里重新添加。";
+                label.Text = list.Items.Count == 0 ? "没有找到尚未加入的推荐游戏。" : $"找到 {list.Items.Count} 款游戏。勾选后只加入监测清单，不会创建启动任务。";
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { label.Text = ex.Message; }
         }
         var work = Detect();
         dialog.Closing += async (_, args) => { cancellation.Cancel(); var deferral = args.GetDeferral(); try { await work; } finally { deferral.Complete(); } };
-        if (await dialogs.Show(dialog) != ContentDialogResult.Primary) return;
-        await model.Add(list.SelectedItems.Cast<ListViewItem>().Select(i => (MonitorGame)i.Tag));
+        if (await dialogs.Show(dialog, preferredWidth: 820) != ContentDialogResult.Primary) return;
+        await model.Add(list.SelectedItems.Cast<MonitorGame>());
     }
 }
