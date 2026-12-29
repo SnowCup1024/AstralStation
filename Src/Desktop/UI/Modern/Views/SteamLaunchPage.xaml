@@ -16,7 +16,7 @@
         <Button x:Name="games" IsEnabled="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                 Padding="18,16" CornerRadius="8" AutomationProperties.Name="明日方舟：终末地配置">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-            <ui:GameIcon x:Name="icon" Width="56" Height="56"/>
+            <ui:GameIcon x:Name="icon"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
               <TextBlock x:Name="gameTitle" Style="{StaticResource SectionTitleStyle}"/>
               <StackPanel Orientation="Horizontal" Spacing="8">

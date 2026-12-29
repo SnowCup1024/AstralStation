@@ -151,7 +151,7 @@ public sealed partial class HistoryView : UserControl
                 row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new());
                 row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-                var icon = new GameIcon { Path = record.Path, Width = 38, Height = 38 };
+                var icon = new GameIcon { Path = record.Path };
                 var elapsed = new TextBlock { Text = record.ObservedDuration is TimeSpan time ? HistoryText.FormatDuration(time) : "—",
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
                 row.Children.Add(icon);

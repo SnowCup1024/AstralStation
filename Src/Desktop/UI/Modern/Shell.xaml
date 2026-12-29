@@ -10,9 +10,8 @@
     <TextBlock x:Name="VersionLabel" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" FontSize="13"/>
    </StackPanel>
   </Grid>
-  <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Auto" OpenPaneLength="176"
-   ExpandedModeThresholdWidth="1000" CompactModeThresholdWidth="560"
-   IsPaneToggleButtonVisible="True" IsPaneOpen="True"
+  <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="LeftCompact" OpenPaneLength="208"
+   IsPaneToggleButtonVisible="True" IsPaneOpen="False"
    IsBackButtonVisible="Collapsed" IsSettingsVisible="False" SelectionChanged="Navigate" ItemInvoked="NavigationInvoked">
    <NavigationView.MenuItems>
     <NavigationViewItem Content="启动管理" Tag="launch"><NavigationViewItem.Icon><FontIcon Glyph="&#xE768;"/></NavigationViewItem.Icon></NavigationViewItem>

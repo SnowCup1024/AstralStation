@@ -37,9 +37,9 @@
                  RightTapped="TaskMenu" HorizontalContentAlignment="Stretch" SelectionChanged="SelectionChanged">
         <ListView.ItemTemplate>
          <DataTemplate x:DataType="launch:TaskRow">
-          <Grid Padding="4,10" ColumnDefinitions="24,40,*,Auto" ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind Path}">
+          <Grid Padding="4,10" ColumnDefinitions="24,Auto,*,Auto" ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind Path}">
            <TextBlock Text="{x:Bind Order}" VerticalAlignment="Center" Style="{StaticResource SupportingText}"/>
-           <services:GameIcon Grid.Column="1" Width="40" Height="40" Path="{x:Bind Path}"/>
+           <services:GameIcon Grid.Column="1" Path="{x:Bind Path}"/>
            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
             <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis"/>
             <TextBlock Text="{x:Bind ResetText}" Style="{StaticResource SupportingText}"/>
@@ -73,11 +73,11 @@
                 RightTapped="TaskMenu" SelectionChanged="SelectionChanged">
        <ListView.ItemTemplate>
         <DataTemplate x:DataType="launch:TaskRow">
-         <Grid Padding="4,10" ColumnDefinitions="20,36,*,Auto,Auto" ColumnSpacing="10" SizeChanged="LibraryRowSize">
+         <Grid Padding="4,10" ColumnDefinitions="24,Auto,*,Auto,Auto" ColumnSpacing="10" SizeChanged="LibraryRowSize">
           <TextBlock Text="{x:Bind Order}" VerticalAlignment="Center" Style="{StaticResource SupportingText}"/>
-          <services:GameIcon Grid.Column="1" Path="{x:Bind Path}" Width="36" Height="36"/>
+          <services:GameIcon Grid.Column="1" Path="{x:Bind Path}"/>
           <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
-           <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
+           <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
            <services:PathLabel Text="{x:Bind Path}"/>
            <TextBlock x:Name="CompactDetail" Text="{x:Bind Detail}" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
           </StackPanel>

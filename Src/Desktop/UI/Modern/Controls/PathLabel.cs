@@ -11,10 +11,10 @@ public sealed class PathLabel : Grid
 {
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(PathLabel), new PropertyMetadata("", Changed));
     public string Text { get => (string)GetValue(TextProperty); set => SetValue(TextProperty, value); }
-    public static readonly DependencyProperty FontSizeProperty = DependencyProperty.Register(nameof(FontSize), typeof(double), typeof(PathLabel), new PropertyMetadata(13d, Changed));
+    public static readonly DependencyProperty FontSizeProperty = DependencyProperty.Register(nameof(FontSize), typeof(double), typeof(PathLabel), new PropertyMetadata(14d, Changed));
     public double FontSize { get => (double)GetValue(FontSizeProperty); set => SetValue(FontSizeProperty, value); }
-    private readonly TextBlock label = new() { FontSize = 13, TextWrapping = TextWrapping.NoWrap };
-    private readonly TextBlock measure = new() { FontSize = 13, TextWrapping = TextWrapping.NoWrap };
+    private readonly TextBlock label = new() { TextWrapping = TextWrapping.NoWrap };
+    private readonly TextBlock measure = new() { TextWrapping = TextWrapping.NoWrap };
     public PathLabel()
     {
         MinWidth = 0; Children.Add(label);

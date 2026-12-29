@@ -94,8 +94,8 @@ public sealed class MonitorSettings : UserControl
                 text.Children.Add(new TextBlock { Text = "进程：" + game.ProcessName + ".exe · 每日 " + game.ResetLabel + " 重置", TextWrapping = TextWrapping.Wrap, FontSize = 13 });
                 if (game.FromQueue) text.Children.Add(new TextBlock { Text = "来自今日队列 · 移出队列后停止自动监测", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
                 var row = new Grid { ColumnSpacing = 12 };
-                row.ColumnDefinitions.Add(new() { Width = new(40) }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-                row.Children.Add(new GameIcon { Path = game.Path, Width = 40, Height = 40 }); row.Children.Add(text); Grid.SetColumn(text, 1);
+                row.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                row.Children.Add(new GameIcon { Path = game.Path }); row.Children.Add(text); Grid.SetColumn(text, 1);
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
                 var edit = new Button { Content = new SymbolIcon(Symbol.Edit), Style = (Style)Application.Current.Resources["IconAction"] };
                 var remove = new Button { Content = new SymbolIcon(Symbol.Remove), Style = (Style)Application.Current.Resources["IconAction"] };
