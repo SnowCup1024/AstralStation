@@ -32,7 +32,26 @@ internal sealed class WatchHub
     private WatchSnapshot snapshot = WatchSnapshot.Empty;
     public WatchSnapshot Snapshot => Volatile.Read(ref snapshot);
 
+    private readonly Dictionary<string, long> missing = [];
     public void Publish(ObservedGame[] games, string[] uncertain)
+    {
+        var now = Environment.TickCount64;
+        var keys = Targets.Select(t => t.Key).ToHashSet();
+        var live = games.Select(g => g.Key).ToHashSet();
+        var next = games.ToList();
+        foreach (var previous in Snapshot.Games)
+        {
+            if (!keys.Contains(previous.Key) || live.Contains(previous.Key)) continue;
+            if (uncertain.Contains(previous.Key)) { next.Add(previous with { ConfirmingExit = true }); continue; }
+            missing.TryAdd(previous.Key, now);
+            if (now - missing[previous.Key] < 2000) next.Add(previous with { ConfirmingExit = true });
+        }
+        foreach (var key in missing.Keys.ToArray())
+            if (live.Contains(key) || !keys.Contains(key) || now - missing[key] >= 2000) missing.Remove(key);
+        Update(next.ToArray(), uncertain);
+    }
+
+    private void Update(ObservedGame[] games, string[] uncertain)
     {
         var previous = Snapshot;
         if (previous.Games.SequenceEqual(games) && previous.Uncertain.SequenceEqual(uncertain)) return;
