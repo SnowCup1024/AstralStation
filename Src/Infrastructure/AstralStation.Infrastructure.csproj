@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../Core/AstralStation.Core.csproj" />
     <InternalsVisibleTo Include="AstralStation" />
+    <InternalsVisibleTo Include="AstralStation.Tests" />
     <InternalsVisibleTo Include="AstralStation.Monitor" />
   </ItemGroup>
 </Project>
