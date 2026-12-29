@@ -723,7 +723,7 @@ begin
   end;
   repeat
     Choice := TaskDialogMsgBox('卸载星间驿站', '{#DisplayVersion}', mbConfirmation,
-      MB_YESNOCANCEL, ['保留本地数据，仅卸载程序', '删除本地数据并卸载程序'], 0);
+      MB_YESNOCANCEL, ['仅卸载程序', '卸载程序并删除本地数据'], 0);
     Result := Choice = IDYES;
     if Choice <> IDNO then Exit;
     DeleteUserData := TaskDialogMsgBox('永久删除星间驿站的本地数据？',
