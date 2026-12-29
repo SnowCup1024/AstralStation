@@ -1,13 +1,14 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('All', 'Version', 'Steam', 'Storage', 'History', 'Scheduler')]
+    [ValidateSet('All', 'Fast', 'Scheduler', 'Monitoring', 'History', 'Storage', 'Steam', 'Version')]
     [string]$Suite = 'All'
 )
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $options = @()
-    if ($Suite -ne 'All') { $options = @('--filter', "FullyQualifiedName~.$($Suite)Tests.") }
+    if ($Suite -eq 'Fast') { $options = @('--filter', 'Category!=Integration') }
+    elseif ($Suite -ne 'All') { $options = @('--filter', "FullyQualifiedName~.$($Suite)Tests.") }
     dotnet test Tests/AstralStation.Tests.csproj @options -- RunConfiguration.TreatNoTestsAsError=true
     if ($LASTEXITCODE) { throw "测试失败 ($Suite)" }
 }

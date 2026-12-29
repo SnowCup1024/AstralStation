@@ -25,7 +25,7 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 | `2.0.2.1` | v2.0 Beta 2.1 | v2.0 Beta 2 | `v2.0-Beta-2` |
 | `2.0.3.0` | v2.0 Release | v2.0 Release | `v2.0-Release` |
 
-- 从 `2.0.1.1` 起步。当前阶段已有编号提交时，取已用最高轮次加一。首次提交前的修正和重试属于本轮。未编号文档提交不占轮次。同版本例外见[交付范围](AGENTS.md#判断交付范围)。
+- 从 `2.0.1.1` 起步。当前阶段已有编号提交时，取已用最高轮次加一。首次提交前的修正和重试属于本轮。未编号的文档和纯测试工程提交不占轮次。同版本例外见[交付范围](AGENTS.md#判断交付范围)。
 - 进入下一 Beta 时阶段加一、轮次回到 1。转正时阶段加一、轮次归零，确保正式版高于最后一轮 Beta。上表以 Beta 2 后转正为例。
 - 同阶段各轮共用发布目录和安装包名 `AstralStation-<标签>-Setup.exe`。文件名和标签不含轮次，不能据此判断同阶段升级顺序。日常 Beta 只提交推送，打包不创建或移动标签。按明确要求发布 Beta 时使用预发行版，排除在升级检测之外。应用仅查询 GitHub releases/latest，按正式发行标题和安装包名识别版本。同一主次版本的正式版高于所有 Beta，具体覆盖顺序由安装器核对四段版本。
 
@@ -53,13 +53,34 @@ v2.0 使用四段十进制版本 `主版本.次版本.阶段.轮次`。以 [Vers
 
 ### 隔离验证
 
-按改动选择边界样本。版本比较可检查最后一轮 Beta 与正式版的顺序。数据升级可用合成的 Alpha 10.8 和 Alpha Release 样本，检查任务、设置和历史是否可读，以及转换中断后原数据是否可恢复。
+在 Windows x64 上从仓库根目录运行 [Scripts/Test.ps1](Scripts/Test.ps1)。使用项目指定的 .NET SDK，首次运行需还原测试依赖。脚本调用 dotnet test，遇到失败或未发现用例时返回错误。
 
-旧版 `--data-dir` 只指定数据目录，`--steam-root` 只覆盖部分 Steam 路径。涉及登录启动、注册表、快捷方式或进程控制时，另行核实隔离范围。临时配置、样本与验证脚本集中放在 `.build` 的独立临时目录。
+```powershell
+./Scripts/Test.ps1
+./Scripts/Test.ps1 -Suite Fast
+./Scripts/Test.ps1 -Suite Monitoring
+```
+
+| 范围 | 验证内容 |
+| --- | --- |
+| All（默认） | 全部用例，包含真实隔离后台与模拟进程。 |
+| Fast | 排除标为 Integration 的进程集成用例。 |
+| Scheduler | 自动与手动启动、重试、队列状态和等待时间。 |
+| Monitoring | 后台通信、进程身份、独立落盘、断线与异常恢复。 |
+| History | 跨日归属、区间合并、旧记录和时间精度。 |
+| Storage | Alpha 数据导入、中断恢复、损坏文件和备份。 |
+| Steam | 合成库目录、配置解析、联动请求和写入回滚。 |
+| Version | 四段数字比较、正式版筛选和本地构造的发行响应。 |
+
+在 [Tests](Tests) 中按行为维护 xUnit 用例。当前版本取项目生成的程序集版本，保留有意义的历史边界样本。变更业务规则时说明预期变化，调整相关断言。重构沿用原行为用例。改变数据格式时补充旧数据读取、迁移与失败恢复场景。删除功能时清理专属用例。纯文档或纯样式变动无需增加业务测试。
+
+日常开发按类别运行，软件提交前运行 Fast 和受影响的集成用例。批次结束或打包前运行 All，同一代码状态下已通过的结果可复用。测试不覆盖安装、卸载及相关流程。界面交互和真实游戏体验单独验收。
+
+旧版 `--data-dir` 只指定数据目录，`--steam-root` 只覆盖部分 Steam 路径。涉及登录启动、注册表、快捷方式或进程控制时，另行核实隔离范围。长期用例和模拟进程源码纳入 Git。运行时在 `.build` 的测试输出目录下为每个用例生成独立临时目录，测试结束后清理。
 
 ### 工程与本地打包
 
-[解决方案](AstralStation.slnx) 收录四个工程。Core 按启动与监测归并相关模型，定义队列匹配、周期计算等业务规则，不依赖其他项目。Infrastructure 实现平台和数据访问，仅引用 Core。Desktop 与 Monitor 分别引用这两个类库，彼此独立。WinUI、MVVM 和依赖注入仅用于 Desktop，图片与图标位于 Src/Desktop/Assets。SteamLaunchPage 只在主程序中编译。Infrastructure/Steam 分离安装识别、元数据、键值解析和文件事务。后台只调用配置检查，不执行编辑操作。CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。Infrastructure/Windows 管理系统操作，Monitoring 中 MonitorWorker 负责进程启停和管道通信，MonitorClient 串行协调配置与登录启动项，Storage 负责持久化。Desktop 使用 CommunityToolkit.Mvvm，窗口创建时注册共享服务并在关闭时释放。Views 使用 XAML，ViewModels 管理状态与命令，窗口和弹窗交互留在视图。公共构建属性在 Directory.Build.props，安装向导在 Installer。
+[解决方案](AstralStation.slnx) 收录四个产品工程、测试工程及模拟进程工程。测试依赖不参与产品发布。Core 按启动与监测归并相关模型，定义队列匹配、周期计算等业务规则，不依赖其他项目。Infrastructure 实现平台和数据访问，仅引用 Core。Desktop 与 Monitor 分别引用这两个类库，彼此独立。WinUI、MVVM 和依赖注入仅用于 Desktop，图片与图标位于 Src/Desktop/Assets。SteamLaunchPage 只在主程序中编译。Infrastructure/Steam 分离安装识别、元数据、键值解析和文件事务。后台只调用配置检查，不执行编辑操作。CalendarMerger 负责日历区间合并。MonitorEngine 管理采样，SteamSession 和 SteamLinkController 分别处理等待和自动联动。Infrastructure/Windows 管理系统操作，Monitoring 中 MonitorWorker 负责进程启停和管道通信，MonitorClient 串行协调配置与登录启动项，Storage 负责持久化。Desktop 使用 CommunityToolkit.Mvvm，窗口创建时注册共享服务并在关闭时释放。Views 使用 XAML，ViewModels 管理状态与命令，窗口和弹窗交互留在视图。公共构建属性在 Directory.Build.props，安装向导在 Installer。
 
 Windows x64 上使用 global.json 指定的 .NET SDK、Windows SDK 10.0.26100 和 Inno Setup 7.1。编译器放入 PATH 或 .build/Tools/Inno，也可传入 -InnoCompiler 指定路径。在仓库根目录执行 [Scripts/Build.ps1](Scripts/Build.ps1)，输出到 .build/<标签>/AstralStation-<标签>-Setup.exe。
 

@@ -4,4 +4,5 @@
   <Project Path="Src/Infrastructure/AstralStation.Infrastructure.csproj" />
   <Project Path="Src/Monitor/AstralStation.Monitor.csproj" />
   <Project Path="Tests/AstralStation.Tests.csproj" />
+  <Project Path="Tests/Probe/AstralStation.Probe.csproj" />
 </Solution>
