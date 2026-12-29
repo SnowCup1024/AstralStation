@@ -12,11 +12,12 @@ public sealed class HistoryQuery(LaunchStore store)
     private long monitorRevision = -1;
     private long monitorConfigRevision = -1;
     private DateTime lastDay;
+    private DateTimeOffset refreshAt;
     public HistorySnapshot? Read(DateTime month, bool force, int revisionAtStart, IReadOnlyList<LaunchTask> tasks)
     {
         long currentMonitor = File.GetLastWriteTimeUtc(store.Paths.Active).Ticks;
         long currentConfig = File.GetLastWriteTimeUtc(MonitorData.ConfigPath(store.Root)).Ticks;
-        if (!force && lastMonth == month && revision == revisionAtStart && monitorRevision == currentMonitor && monitorConfigRevision == currentConfig && lastDay == DateTime.Today) return null;
+        if (!force && lastMonth == month && revision == revisionAtStart && monitorRevision == currentMonitor && monitorConfigRevision == currentConfig && lastDay == DateTime.Today && DateTimeOffset.UtcNow < refreshAt) return null;
         string key = month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
         var loadErrors = new List<string>();
         MonitorConfig config = new();
@@ -33,24 +34,33 @@ public sealed class HistoryQuery(LaunchStore store)
         // to the actual observed EXE, without guessing identity from a game's display name.
         foreach (var record in entries.Where(r => r.Id.StartsWith("monitor-", StringComparison.Ordinal)))
         {
-            var task = LaunchTask.MatchQueue(tasks, record.Path, record.Name, [System.IO.Path.GetFileNameWithoutExtension(record.Path)]);
-            if (task is not null) record.GameKey = "queue:" + task.Id;
+            if (record.GameKey.Length > 0) continue;
+            var task = tasks.FirstOrDefault(t => WatchTarget.For(t).Any(target =>
+                target.Path.Equals(record.Path, StringComparison.OrdinalIgnoreCase)));
+            if (task != null) record.GameKey = "queue:" + task.Id;
         }
-        var queuePaths = entries.Where(e => e.GameKey.StartsWith("queue:", StringComparison.Ordinal))
-            .GroupBy(e => e.GameKey).ToDictionary(g => g.Key, g => g.Select(e => e.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         foreach (var record in entries.Where(r => !r.Id.StartsWith("monitor-", StringComparison.Ordinal)))
         {
             var task = tasks.FirstOrDefault(t => string.Equals(t.Path, record.Path, StringComparison.OrdinalIgnoreCase) && t.Name == record.Name);
-            record.GameKey = task is not null && queuePaths.TryGetValue("queue:" + task.Id, out var paths) && paths.Length == 1 ? paths[0] : "";
+            if (task != null) record.GameKey = "queue:" + task.Id;
         }
-        foreach (var record in entries.Where(e => e.GameKey.StartsWith("queue:", StringComparison.Ordinal))) record.GameKey = record.Path;
+        refreshAt = DateTimeOffset.MaxValue;
         string activeFile = store.Paths.Active;
         if (File.Exists(activeFile))
             try
             {
                 var active = MonitorData.Read<List<MonitorRecord>>(activeFile).ToDictionary(r => "monitor-" + r.Id);
                 foreach (var record in entries)
-                    if (active.TryGetValue(record.Id, out var running)) record.LastObservedAt = running.LastSeenAt.LocalDateTime;
+                    if (record.EndTime.Length == 0 && active.TryGetValue(record.Id, out var running))
+                    {
+                        record.LastObservedAt = running.LastSeenAt.LocalDateTime;
+                        if (DateTimeOffset.UtcNow - running.LastSeenAt < TimeSpan.FromSeconds(90))
+                        {
+                            record.Note = "运行中";
+                            var expiry = running.LastSeenAt.AddSeconds(90);
+                            if (expiry < refreshAt) refreshAt = expiry;
+                        }
+                    }
             }
             catch (Exception ex) { loadErrors.Add("后台检查点：" + ex.Message); }
         var merged = CalendarMerger.Merge(entries);
@@ -106,7 +116,8 @@ public sealed class HistoryQuery(LaunchStore store)
                     Id = "monitor-" + record.Id, Name = record.Game.Name, Path = record.Game.Path, Date = MonitorData.Cycle(record.StartedAt, reset), ResetSeconds = reset,
                     Time = record.StartedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss"), EndTime = record.EndedAt?.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss") ?? "",
                     Source = record.Game.FromQueue ? "进程监测 · 今日队列" : "进程监测", GameKey = record.Game.FromQueue ? "queue:" + record.Game.QueueTaskId : "",
-                    LastObservedAt = record.LastSeenAt.LocalDateTime, Note = record.EndedAt is null ? "运行中" : record.EndReason == "进程退出" ? "" : record.EndReason
+                    StartedUtc = record.StartedAt.UtcDateTime, EndedUtc = record.EndedAt?.UtcDateTime,
+                    LastObservedAt = record.LastSeenAt.LocalDateTime, Note = record.EndedAt is null ? "按最后观测时间统计" : record.EndReason == "进程退出" ? "" : record.EndReason
                 });
             }
         }

@@ -64,6 +64,8 @@ public sealed class LaunchRecord
     [JsonIgnore] public string Source { get; set; } = "启动队列";
     [JsonIgnore] public string Note { get; set; } = "";
     [JsonIgnore] public string GameKey { get; set; } = "";
+    [JsonIgnore] public DateTime? StartedUtc { get; set; }
+    [JsonIgnore] public DateTime? EndedUtc { get; set; }
     [JsonIgnore] public DateTime? LastObservedAt { get; set; }
     [JsonIgnore] public TimeSpan? ObservedDuration { get; set; }
 }

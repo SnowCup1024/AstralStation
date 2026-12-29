@@ -7,6 +7,7 @@ public static class CalendarMerger
     public static List<LaunchRecord> Merge(IEnumerable<LaunchRecord> records)
     {
         static DateTime Stamp(string value) => DateTime.ParseExact(value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        static DateTime Start(LaunchRecord r) => r.StartedUtc ?? Stamp(r.Time).ToUniversalTime();
         static string Key(LaunchRecord record)
         {
             if (record.GameKey.Length > 0) return record.GameKey;
@@ -28,17 +29,17 @@ public static class CalendarMerger
                 result.Add(new LaunchRecord
                 {
                     Id = first.Id, Name = first.Name, Path = first.Path, Time = first.Time, Date = first.Date, ResetSeconds = first.ResetSeconds,
-                    EndTime = running || parts.All(p => p.EndTime.Length == 0) ? "" : end.ToString("yyyy-MM-dd HH:mm:ss"),
-                    Source = string.Join("、", parts.Select(p => p.Source).Distinct()), Note = string.Join(" · ", notes), GameKey = Key(first), LastObservedAt = end,
+                    EndTime = running || parts.All(p => p.EndTime.Length == 0) ? "" : end.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+                    Source = string.Join("、", parts.Select(p => p.Source).Distinct()), Note = string.Join(" · ", notes), GameKey = Key(first), LastObservedAt = end.ToLocalTime(),
                     ObservedDuration = duration
                 });
                 parts.Clear(); end = default; duration = null;
             }
-            foreach (var record in game.OrderBy(p => p.Time, StringComparer.Ordinal).ThenBy(p => p.Date, StringComparer.Ordinal))
+            foreach (var record in game.OrderBy(Start))
             {
-                DateTime start = Stamp(record.Time);
+                DateTime start = Start(record);
                 if (parts.Count > 0 && start - end >= TimeSpan.FromMinutes(5)) Flush();
-                DateTime? observed = record.EndTime.Length > 0 ? Stamp(record.EndTime) : record.LastObservedAt;
+                DateTime? observed = record.EndedUtc ?? (record.EndTime.Length > 0 ? Stamp(record.EndTime).ToUniversalTime() : record.LastObservedAt?.ToUniversalTime());
                 DateTime boundary = start;
                 if (observed is DateTime finish && finish >= start)
                 {
