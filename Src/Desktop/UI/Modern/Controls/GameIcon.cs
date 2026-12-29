@@ -1,3 +1,5 @@
+using AstralStation.Services;
+using AstralStation.Launch;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -6,7 +8,7 @@ using Windows.Storage;
 using Windows.Storage.FileProperties;
 using Windows.Storage.Streams;
 
-namespace AstralStation.Services;
+namespace AstralStation.Modern;
 
 public sealed class GameIcon : Grid
 {

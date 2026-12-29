@@ -1,3 +1,4 @@
+using AstralStation.Launch;
 using System.Diagnostics;
 using System.Text;
 using Microsoft.UI.Xaml;
@@ -5,10 +6,11 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using AstralStation.Services;
 
-namespace AstralStation;
+namespace AstralStation.Modern;
 
 public sealed partial class SteamLaunchPage : UserControl
 {
+    private readonly SteamWorkspace workspace;
     private SteamLaunch service = null!;
     private readonly Task initialization;
     private readonly Dialogs dialogs;
@@ -32,18 +34,19 @@ public sealed partial class SteamLaunchPage : UserControl
     private static TextBox ReadOnly() => new() { IsReadOnly = true, MinWidth = 80 };
     private static PathLabel PathDisplay() => new() { MinWidth = 0, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
     private SteamLaunchViewModel model = null!;
-    internal SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, string? testData = null, string? testSteam = null)
+    internal SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, SteamWorkspace workspace)
     {
         InitializeComponent();
         this.dialogs = dialogs; this.monitor = monitor;
         statusTimer.Tick += (_, _) => { if (initialized && !busy && !refreshing) Refresh(); };
         Loaded += (_, _) => { Refresh(); statusTimer.Start(); };
         Unloaded += (_, _) => statusTimer.Stop();
-        initialization = Initialize(testData, testSteam);
+        this.workspace = workspace;
+        initialization = Initialize();
     }
-    private async Task Initialize(string? testData, string? testSteam)
+    private async Task Initialize()
     {
-        try { await InitializePage(testData, testSteam); }
+        try { await InitializePage(); }
         catch (Exception ex)
         {
             initialized = false;
@@ -51,9 +54,9 @@ public sealed partial class SteamLaunchPage : UserControl
             ShowNotice(ErrorMessage(ex), true);
         }
     }
-    private async Task InitializePage(string? testData, string? testSteam)
+    private async Task InitializePage()
     {
-        service = await Task.Run(() => new SteamLaunch(testData, testSteam));
+        service = await workspace.Get();
         model = new(service, monitor);
         linkSettings.Click += async (_, _) => await Run(ShowSteamLink);
         var tileContent = new StackPanel { Spacing = 12, Width = 150, HorizontalAlignment = HorizontalAlignment.Center };
@@ -144,7 +147,7 @@ public sealed partial class SteamLaunchPage : UserControl
         {
             var snapshot = service.Snapshot(); snapshot.SetSteamRoot(path); return snapshot;
         });
-        service = next; model = new(service, monitor); ReloadSteamLocations(); Pull();
+        workspace.Replace(next); service = next; model = new(service, monitor); ReloadSteamLocations(); Pull();
         ShowNotice("已识别 Steam 路径，并刷新账号与安装位置。", false);
     }
     public void ShowGames()

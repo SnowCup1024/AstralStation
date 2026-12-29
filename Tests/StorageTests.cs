@@ -8,6 +8,24 @@ public class StorageTests : TestDirectory
     private string Legacy => Path.Combine(Root, "config.json");
 
     [Fact]
+    public void InterfacePreferenceSurvivesOtherSettingsAndIsReversible()
+    {
+        MonitorData.Atomic(Path.Combine(Root, "settings.json"), new { Theme = "Dark" });
+        var store = new LaunchStore(Root);
+        Assert.False(store.Settings.ClassicInterface);
+        var classic = store.Settings.Clone();
+        classic.ClassicInterface = true;
+        store.SaveSettings(classic);
+        var reopened = new LaunchStore(Root);
+        Assert.True(reopened.Settings.ClassicInterface);
+        Assert.Equal("Dark", reopened.Settings.Theme);
+        var modern = reopened.Settings.Clone();
+        modern.ClassicInterface = false;
+        reopened.SaveSettings(modern);
+        Assert.False(new LaunchStore(Root).Settings.ClassicInterface);
+    }
+
+    [Fact]
     public void AlphaLayoutPreservesScriptsStateAndSubsequentEdits()
     {
         // Alpha 10.8 and Alpha Release use the same schema and filenames.

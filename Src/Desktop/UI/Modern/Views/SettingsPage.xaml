@@ -1,4 +1,4 @@
-<UserControl x:Class="AstralStation.SettingsPage"
+<UserControl x:Class="AstralStation.Modern.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -11,6 +11,15 @@
           <ComboBox x:Name="ThemeChoice" Header="应用主题" MinWidth="240" SelectionChanged="Changed">
             <ComboBoxItem Content="跟随系统"/><ComboBoxItem Content="浅色"/><ComboBoxItem Content="深色"/>
           </ComboBox>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource SectionCard}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="界面版本" Style="{StaticResource SectionTitleStyle}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="新版界面" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" x:Name="SwitchUI" Content="使用旧版界面"/>
+          </Grid>
         </StackPanel>
       </Border>
       <Border Style="{StaticResource SectionCard}">

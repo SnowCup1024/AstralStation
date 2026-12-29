@@ -1,7 +1,8 @@
+using AstralStation.Launch;
 using AstralStation.Services;
 using Microsoft.UI.Xaml.Controls;
 
-namespace AstralStation;
+namespace AstralStation.Modern;
 
 public sealed partial class SettingsPage : UserControl
 {
@@ -9,14 +10,17 @@ public sealed partial class SettingsPage : UserControl
     private readonly Action<int> applyTheme;
     private bool ready;
     internal SettingsPage(SettingsViewModel model, Dialogs dialogs, MonitorClient monitor,
-        string? loginError, Action<int> applyTheme)
+        string? loginError, Action<int> applyTheme, Action switchUI)
     {
         Model = model;
         this.applyTheme = applyTheme;
         InitializeComponent();
         AppUpdates.Bind(dialogs, UpdateStatus, CheckUpdate, OpenSetup, Download);
         MonitoringCard.Content = new MonitorSettings(dialogs, monitor);
-        Model.PropertyChanged += (_, _) => ShowError();
+        SwitchUI.Click += (_, _) => switchUI();
+        void Updated(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => ShowError();
+        Loaded += (_, _) => { Model.PropertyChanged += Updated; ShowError(); };
+        Unloaded += (_, _) => Model.PropertyChanged -= Updated;
         Model.Error = loginError ?? "";
         Refresh();
     }

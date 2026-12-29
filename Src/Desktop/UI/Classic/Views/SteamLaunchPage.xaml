@@ -1,4 +1,4 @@
-<UserControl x:Class="AstralStation.SteamLaunchPage"
+<UserControl x:Class="AstralStation.Classic.SteamLaunchPage"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid>

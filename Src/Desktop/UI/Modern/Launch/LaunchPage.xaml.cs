@@ -1,3 +1,4 @@
+using AstralStation.Launch;
 using AstralStation.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,7 +10,7 @@ using Windows.Storage;
 using Windows.System;
 using Windows.UI.Core;
 
-namespace AstralStation.Launch;
+namespace AstralStation.Modern;
 
 public sealed partial class LaunchPage : UserControl
 {
@@ -27,8 +28,8 @@ public sealed partial class LaunchPage : UserControl
         RingLabel.Foreground = RingValue.Foreground = RingTask.Foreground = Progress.ProgressBrush;
         LibraryList.ItemsSource = Model.Library;
         QueueList.PointerPressed += ClearEmptySelection; LibraryList.PointerPressed += ClearEmptySelection;
-        session.Changed += Refresh; session.TasksChanged += Reload;
-        Loaded += (_, _) => Refresh();
+        Loaded += (_, _) => { session.Changed += Refresh; session.TasksChanged += Reload; Reload(); };
+        Unloaded += (_, _) => { session.Changed -= Refresh; session.TasksChanged -= Reload; };
         ready = true; Reload();
     }
     private void Reload()

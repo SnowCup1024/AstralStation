@@ -45,6 +45,7 @@ public sealed class LaunchTask
 
 public sealed class LaunchSettings
 {
+    public bool ClassicInterface { get; set; }
     public string Theme { get; set; } = "Default";
     public bool AutoClose { get; set; }
     public bool Tray { get; set; }

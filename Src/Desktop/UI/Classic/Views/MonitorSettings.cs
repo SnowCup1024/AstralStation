@@ -1,9 +1,10 @@
+using AstralStation.Services;
 using AstralStation.Launch;
 using AstralStation.Monitoring;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace AstralStation.Services;
+namespace AstralStation.Classic;
 
 // A card in global settings; monitoring never creates launch tasks or executes a candidate.
 public sealed class MonitorSettings : UserControl

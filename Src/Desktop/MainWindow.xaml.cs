@@ -3,7 +3,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
 using AstralStation.Services;
 using AstralStation.Launch;
@@ -12,13 +11,16 @@ namespace AstralStation;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly Dictionary<string, Func<FrameworkElement>> routes = new();
-    private readonly Dictionary<string, FrameworkElement> pages = new();
+    private readonly SettingsViewModel settings;
+    private readonly SteamWorkspace workspace;
+    private readonly string? startupError;
+    private IWindowSurface surface = null!;
+    private bool classic, switching, scanning;
+    private ResourceDictionary? styles;
     private readonly LaunchSession session;
     private readonly DesktopHost desktop;
     private readonly Dialogs dialogs;
     private readonly MonitorClient monitor;
-    private LaunchPage? launchPage;
     private bool forceExit, closed, keepOpen, restoreAfterRuns, completionEligible;
     private readonly CancellationTokenSource recommendationScan = new();
     private double? closeDeadline;
@@ -30,9 +32,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(string dataRoot, bool paused, bool background, bool loginStartup, string? loginError = null)
     {
         InitializeComponent();
-        VersionLabel.Text = AppUpdates.DisplayVersion;
         SystemBackdrop = new MicaBackdrop();
-        Root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var services = new ServiceCollection()
             .AddSingleton(sp => new LaunchSession(dataRoot, paused, DispatcherQueue, sp.GetRequiredService<MonitorClient>()))
             .AddSingleton(_ => new DesktopHost(WinRT.Interop.WindowNative.GetWindowHandle(this), dataRoot))
@@ -45,7 +45,6 @@ public sealed partial class MainWindow : Window
         session.TasksChanged += SyncMonitoring;
         completionEligible = loginStartup || !session.Scheduler.AllDone;
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(TitleBar);
         double scale = DesktopHost.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96d;
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         int width = Math.Min(work.Width, (int)(1040 * scale));
@@ -62,20 +61,15 @@ public sealed partial class MainWindow : Window
             session.Store.Settings.Tray = false;
             session.Store.Warn("托盘不可用：" + ex.Message);
         }
-        routes["launch"] = () => launchPage = new(session, dialogs);
-        routes["calendar"] = Calendar;
-        routes["steam"] = () =>
+        workspace = new SteamWorkspace(dataRoot);
+        settings = services.GetRequiredService<SettingsViewModel>();
+        startupError = loginError;
+        try { LoadSurface(session.Store.Settings.ClassicInterface, false); }
+        catch (Exception ex) when (!session.Store.Settings.ClassicInterface)
         {
-            var args = Environment.GetCommandLineArgs();
-            int at = Array.IndexOf(args, "--steam-root");
-            string? testSteam = at >= 0 && at + 1 < args.Length && args.Contains("--data-dir") ? args[at + 1] : null;
-            try { return new SteamLaunchPage(dialogs, monitor, testSteam is null ? null : Path.Combine(dataRoot, "SteamLaunch", SteamLaunch.AppId), testSteam); }
-            catch (Exception ex) { return Intro("Steam 启动国服", "无法读取配置", ex.Message); }
-        };
-        routes["settings"] = () => new SettingsPage(services.GetRequiredService<SettingsViewModel>(),
-            dialogs, monitor, loginError, theme => Root.RequestedTheme = (ElementTheme)theme);
-        routes["about"] = () => new AboutPage();
-        Navigation.SelectedItem = Navigation.MenuItems[0];
+            LoadSurface(true, false);
+            session.Store.Warn("新版界面加载失败，已切换至旧版：" + ex.Message);
+        }
         session.RunsChanged += events => { foreach (var item in events) { if (item.Started) { completionEligible = true; keepOpen = false; if (item.LaunchedHere) running[item.Serial] = new(item.Task); CancelCountdown(); } else running.Remove(item.Serial); } };
         session.Changed += UpdateLifecycle;
         desktop.RestoreRequested += Restore;
@@ -111,8 +105,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => { closed = true; recommendationScan.Cancel(); recommendationScan.Dispose(); completionDialog?.Hide(); services.Dispose(); };
         Activated += async (_, args) =>
         {
-            if (!closed && args.WindowActivationState != WindowActivationState.Deactivated &&
-                PageHost.Content is SteamLaunchPage page) await page.CheckAutomaticLink();
+            if (!closed && args.WindowActivationState != WindowActivationState.Deactivated) await surface.CheckLink();
         };
         Root.Loaded += async (_, _) =>
         {
@@ -121,10 +114,65 @@ public sealed partial class MainWindow : Window
             if (closed) return;
             await ScanRecommendedMonitoring();
             if (closed) return;
-            if (!pages.TryGetValue("steam", out var steam)) pages["steam"] = steam = routes["steam"]();
-            if (steam is SteamLaunchPage setup) await setup.ScanOnce();
+            scanning = true;
+            try { await surface.Scan(); }
+            finally { scanning = false; }
         };
     }
+    private void LoadSurface(bool useClassic, bool settingsOpen)
+    {
+        var dictionaries = Application.Current.Resources.MergedDictionaries;
+        var next = new ResourceDictionary { Source = new Uri($"ms-appx:///UI/{(useClassic ? "Classic" : "Modern")}/Resources.xaml") };
+        var previous = styles;
+        if (previous != null) dictionaries.Remove(previous);
+        dictionaries.Add(next);
+        void Theme(int value) => Root.RequestedTheme = (ElementTheme)value;
+        try
+        {
+            IWindowSurface candidate = useClassic
+                ? new Classic.Shell(session, dialogs, monitor, workspace, settings, startupError, Theme, SwitchInterface, settingsOpen)
+                : new Modern.Shell(session, dialogs, monitor, workspace, settings, startupError, Theme, SwitchInterface, settingsOpen);
+            Root.Children.Clear();
+            Root.Children.Add((UIElement)candidate);
+            SetTitleBar(candidate.DragRegion);
+            if (settingsOpen)
+            {
+                var value = settings.Current.Clone();
+                value.ClassicInterface = useClassic;
+                session.Store.SaveSettings(value);
+            }
+            styles = next;
+            surface = candidate;
+            classic = useClassic;
+        }
+        catch
+        {
+            dictionaries.Remove(next);
+            if (previous != null) dictionaries.Add(previous);
+            if (surface != null)
+            {
+                Root.Children.Clear();
+                Root.Children.Add((UIElement)surface);
+                SetTitleBar(surface.DragRegion);
+            }
+            throw;
+        }
+    }
+
+    private void SwitchInterface()
+    {
+        if (switching || dialogs.Busy || completionDialog != null) return;
+        if (scanning || session.Interacting || session.Scheduler.Launching)
+        {
+            settings.Error = "当前操作完成后可切换界面。";
+            return;
+        }
+        switching = true;
+        try { LoadSurface(!classic, true); }
+        catch (Exception ex) { settings.Error = "切换界面失败：" + ex.Message; }
+        finally { switching = false; }
+    }
+
     private async void SyncMonitoring() => await SyncMonitoringAsync();
     private async Task SyncMonitoringAsync(bool startup = false)
     {
@@ -145,43 +193,6 @@ public sealed partial class MainWindow : Window
         }
         catch (OperationCanceledException) when (closed) { }
         catch (Exception ex) { if (!closed) await dialogs.Error("推荐游戏的进程监测同步失败：" + ex.Message); }
-    }
-    private void NavigationInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
-    {
-        if (args.InvokedItemContainer is NavigationViewItem { Tag: string key } && pages.TryGetValue(key, out var page)) ResetPage(page);
-    }
-    private static void ResetPage(FrameworkElement page)
-    {
-        if (page is SteamLaunchPage steam) steam.ShowGames();
-    }
-    private void Navigate(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-    {
-        if (args.SelectedItem is not NavigationViewItem { Tag: string key } || !routes.TryGetValue(key, out var factory)) return;
-        if (!pages.TryGetValue(key, out var page)) pages[key] = page = factory();
-        ResetPage(page);
-        PageHost.Content = page;
-        PageHost.ContentTransitions = new TransitionCollection { new EntranceThemeTransition() };
-        if (session is not null) session.SetManaging(key == "launch" && launchPage?.IsLibrary == true);
-    }
-    private static StackPanel Intro(string title, string subtitle, string body)
-    {
-        var panel = new StackPanel { Margin = new Thickness(28), Spacing = 20 };
-        panel.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["PageTitleStyle"] });
-        var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(new TextBlock { Text = subtitle, Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
-        if (!string.IsNullOrEmpty(body)) content.Children.Add(new TextBlock { Text = body });
-        panel.Children.Add(new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = content });
-        return panel;
-    }
-    private FrameworkElement Calendar()
-    {
-        var panel = new Grid { Margin = new(16, 12, 16, 12), RowSpacing = 16 };
-        panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
-        panel.Children.Add(new TextBlock { Text = "运行日历", Style = (Style)Application.Current.Resources["PageTitleStyle"] });
-        var history = new HistoryView(session, dialogs); panel.Children.Add(history); Grid.SetRow(history, 1);
-        panel.Loaded += (_, _) => history.RefreshIfNeeded(true);
-        session.Changed += () => { if (panel.IsLoaded) history.RefreshIfNeeded(); };
-        return panel;
     }
     private void UpdateCaptionTheme()
     {
@@ -236,5 +247,25 @@ public sealed partial class MainWindow : Window
         dialog.KeyDown += (_, e) => { if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Escape) { keepOpen = true; closeDeadline = null; dialog.Hide(); e.Handled = true; } };
         try { await dialog.ShowAsync(); }
         finally { completionDialog = null; countdownText = null; }
+    }
+}
+
+internal interface IWindowSurface
+{
+    UIElement DragRegion { get; }
+    Task CheckLink();
+    Task Scan();
+}
+
+internal sealed class SteamWorkspace(string root)
+{
+    private Task<SteamLaunch>? current;
+    public void Replace(SteamLaunch service) => current = Task.FromResult(service);
+    public Task<SteamLaunch> Get()
+    {
+        var args = Environment.GetCommandLineArgs();
+        int at = Array.IndexOf(args, "--steam-root");
+        string? steam = at >= 0 && at + 1 < args.Length && args.Contains("--data-dir") ? args[at + 1] : null;
+        return current ??= Task.Run(() => new SteamLaunch(steam == null ? null : Path.Combine(root, "SteamLaunch", SteamLaunch.AppId), steam));
     }
 }

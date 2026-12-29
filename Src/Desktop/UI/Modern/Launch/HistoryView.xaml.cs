@@ -1,3 +1,4 @@
+using AstralStation.Launch;
 using AstralStation.Services;
 using AstralStation.Monitoring;
 using Microsoft.UI.Xaml;
@@ -7,7 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
-namespace AstralStation.Launch;
+namespace AstralStation.Modern;
 
 public sealed partial class HistoryView : UserControl
 {

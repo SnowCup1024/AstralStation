@@ -1,0 +1,14 @@
+<UserControl x:Class="AstralStation.Classic.AboutPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Margin="16,12" Spacing="12">
+    <TextBlock Style="{StaticResource PageTitleStyle}" Text="关于星间驿站"/>
+    <Border Style="{StaticResource SectionCard}">
+      <StackPanel Spacing="12">
+        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="{x:Bind VersionText}"/>
+        <TextBlock Text="游戏启动管理与运行时间记录。"/>
+        <TextBlock Text="C# · WinUI&#xA;仅提供简体中文界面。"/>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

@@ -1,8 +1,9 @@
+using AstralStation.Launch;
 using AstralStation.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace AstralStation.Launch;
+namespace AstralStation.Modern;
 
 public static class TaskEditor
 {

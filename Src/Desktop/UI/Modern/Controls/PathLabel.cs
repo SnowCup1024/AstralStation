@@ -1,8 +1,10 @@
+using AstralStation.Services;
+using AstralStation.Launch;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 
-namespace AstralStation.Services;
+namespace AstralStation.Modern;
 
 // Measure the displayed text in logical pixels so resizing and DPI changes preserve both ends.
 public sealed class PathLabel : Grid
