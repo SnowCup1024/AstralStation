@@ -45,6 +45,7 @@ SetupIconFile={#AppIcon}
 UninstallDisplayIcon={app}\AstralStation.exe
 UninstallDisplayName=星间驿站
 WizardStyle=modern
+WizardImageFile=..\Src\Desktop\Assets\App.png
 WizardSmallImageFile=..\Src\Desktop\Assets\App.png
 WizardSizePercent=100,100
 Compression=lzma2/normal
@@ -65,6 +66,9 @@ DiskSpaceMBLabel=所需空间  [mb] MB
 DiskSpaceGBLabel=所需空间  [gb] GB
 SelectDirLabel3=安装位置
 SelectDirBrowseLabel=
+WizardPreparing=正在准备安装
+PreparingDesc=星间驿站 {#DisplayVersion}
+InstallingDesc=星间驿站 {#DisplayVersion}
 FinishedHeadingLabel=安装完成
 FinishedLabel=星间驿站 {#DisplayVersion}
 FinishedLabelNoIcons=星间驿站 {#DisplayVersion}
@@ -93,7 +97,8 @@ const
 var
   PreviousDirectory: String;
   Maintenance: TWizardPage;
-  AvailableSpace: TNewStaticText;
+  AvailableSpace, ProgressPercent: TNewStaticText;
+  EntryHeight: Integer;
   RemoveButton: TNewButton;
   WasRunning, LeavingSetup: Boolean;
   DeleteUserData, InteractiveRemoval: Boolean;
@@ -471,9 +476,25 @@ begin
   end;
 end;
 
-procedure LayoutWizard;
+procedure LayoutHeader(Logo: TBitmapImage; Title, Description: TNewStaticText; Panel: TPanel);
 var
   Inset, Side, TextLeft: Integer;
+begin
+  Inset := ScaleX(22);
+  Side := ScaleY(42);
+  Logo.Anchors := [akLeft, akTop];
+  Logo.SetBounds(Inset, (Panel.Height - Side) div 2, Side, Side);
+  Logo.Stretch := True;
+  TextLeft := Inset + Side + ScaleX(14);
+  Title.Font.Size := 14;
+  Title.SetBounds(TextLeft, (Panel.Height - ScaleY(44)) div 2,
+    Panel.Width - TextLeft - Inset, ScaleY(25));
+  Description.SetBounds(TextLeft, Title.Top + Title.Height, Title.Width, ScaleY(19));
+end;
+
+procedure LayoutWizard;
+var
+  Inset: Integer;
 begin
   with WizardForm do begin
     BorderStyle := bsSizeable;
@@ -483,16 +504,7 @@ begin
     Inset := ScaleX(22);
     InnerNotebook.Left := Inset;
     InnerNotebook.Width := InnerPage.ClientWidth - 2 * Inset;
-    Side := ScaleY(42);
-    WizardSmallBitmapImage.Anchors := [akLeft, akTop];
-    WizardSmallBitmapImage.SetBounds(Inset, (MainPanel.Height - Side) div 2, Side, Side);
-    WizardSmallBitmapImage.Stretch := True;
-    TextLeft := Inset + Side + ScaleX(14);
-    PageNameLabel.Font.Size := 14;
-    PageNameLabel.SetBounds(TextLeft, (MainPanel.Height - ScaleY(44)) div 2,
-      MainPanel.Width - TextLeft - Inset, ScaleY(25));
-    PageDescriptionLabel.SetBounds(TextLeft, PageNameLabel.Top + PageNameLabel.Height,
-      PageNameLabel.Width, ScaleY(19));
+    LayoutHeader(WizardSmallBitmapImage, PageNameLabel, PageDescriptionLabel, MainPanel);
     SelectDirBitmapImage.Visible := False;
     SelectDirBrowseLabel.Visible := False;
     SelectDirLabel.SetBounds(0, ScaleY(5), InnerNotebook.Width, ScaleY(20));
@@ -626,6 +638,12 @@ begin
   Log(Format('AstralStation: mode=%s; previous=%s; target={#FileVersion}', [InstallMode, PreviousVersion]));
   LayoutWizard;
   CreateMaintenance;
+  EntryHeight := WizardForm.InnerNotebook.Height;
+  ProgressPercent := TNewStaticText.Create(WizardForm);
+  ProgressPercent.Parent := WizardForm.InstallingPage;
+  ProgressPercent.AutoSize := False;
+  ProgressPercent.Alignment := taRightJustify;
+  ProgressPercent.Anchors := [akTop, akRight];
   if PreviousDirectory = '' then WizardForm.DirEdit.Text := NewInstallDirectory
   else WizardForm.DirEdit.Text := PreviousDirectory;
   WizardForm.DirEdit.OnChange := @DirectoryChanged;
@@ -643,6 +661,67 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := ((PageID = wpSelectDir) and (PreviousDirectory <> '')) or
     ((PageID = Maintenance.ID) and (PreviousDirectory = ''));
+end;
+
+function ActionName: String;
+begin
+  if InstallMode = '修复安装' then Result := '修复'
+  else if InstallMode = '更新' then Result := '更新'
+  else Result := '安装';
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then
+    ProgressPercent.Caption := IntToStr((Int64(CurProgress) * 100) div MaxProgress) + '%';
+end;
+
+procedure LayoutProgress;
+begin
+  with WizardForm do begin
+    PageNameLabel.Caption := '正在' + ActionName + '星间驿站';
+    PageDescriptionLabel.Caption := '{#DisplayVersion}';
+    StatusLabel.SetBounds(0, ScaleY(4), InnerNotebook.Width - ScaleX(62), ScaleY(20));
+    ProgressPercent.SetBounds(StatusLabel.Width, StatusLabel.Top, ScaleX(62), StatusLabel.Height);
+    ProgressGauge.SetBounds(0, StatusLabel.Top + StatusLabel.Height + ScaleY(6),
+      InnerNotebook.Width, ScaleY(12));
+    FilenameLabel.Top := ProgressGauge.Top + ProgressGauge.Height + ScaleY(9);
+    SizeWizard(FilenameLabel.Top + FilenameLabel.Height + ScaleY(16));
+  end;
+end;
+
+procedure LayoutFinished;
+var
+  Inset, Side, TextLeft, TextWidth, Bottom: Integer;
+begin
+  with WizardForm do begin
+    Inset := ScaleX(22);
+    Side := ScaleY(46);
+    TextLeft := Inset + Side + ScaleX(14);
+    TextWidth := FinishedPage.ClientWidth - TextLeft - Inset;
+    WizardBitmapImage2.Anchors := [akLeft, akTop];
+    WizardBitmapImage2.Stretch := True;
+    WizardBitmapImage2.SetBounds(Inset, ScaleY(18), Side, Side);
+    FinishedHeadingLabel.Caption := ActionName + '完成';
+    FinishedHeadingLabel.Font.Size := 14;
+    FinishedHeadingLabel.SetBounds(TextLeft, ScaleY(18), TextWidth, ScaleY(25));
+    FinishedLabel.SetBounds(TextLeft, FinishedHeadingLabel.Top + FinishedHeadingLabel.Height,
+      TextWidth, ScaleY(20));
+    AdjustLabelHeight(FinishedLabel);
+    Bottom := FinishedLabel.Top + FinishedLabel.Height + ScaleY(14);
+    if YesRadio.Visible or NoRadio.Visible then begin
+      YesRadio.SetBounds(TextLeft, Bottom, TextWidth, ScaleY(22));
+      NoRadio.SetBounds(TextLeft, Bottom + ScaleY(26), TextWidth, ScaleY(22));
+      Bottom := NoRadio.Top + NoRadio.Height;
+    end else if RunList.Visible then begin
+      RunList.Anchors := [akLeft, akTop, akRight];
+      RunList.SetBounds(TextLeft, Bottom, TextWidth, ScaleY(32));
+      Bottom := RunList.Top + RunList.Height;
+    end;
+    Constraints.MinHeight := 0;
+    ClientHeight := ClientHeight - FinishedPage.ClientHeight + Bottom + ScaleY(18);
+    Constraints.MinHeight := Height;
+  end;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -663,10 +742,13 @@ begin
       else WizardForm.NextButton.Caption := '修复(&R)';
     end;
   end;
-  if (CurPageID = wpFinished) and (PreviousDirectory <> '') then begin
-    if InstallMode = '更新' then WizardForm.FinishedHeadingLabel.Caption := '更新完成'
-    else WizardForm.FinishedHeadingLabel.Caption := '修复完成';
+  if (CurPageID = wpSelectDir) or (CurPageID = Maintenance.ID) then SizeWizard(EntryHeight);
+  if CurPageID = wpPreparing then begin
+    SizeWizard(ScaleY(144));
+    WizardForm.PageNameLabel.Caption := '正在准备' + ActionName;
   end;
+  if CurPageID = wpInstalling then LayoutProgress;
+  if CurPageID = wpFinished then LayoutFinished;
 end;
 
 function InsideOrEqual(Path, Root: String): Boolean;
@@ -749,35 +831,49 @@ end;
 function ChooseUninstallData: Boolean;
 var
   Form: TSetupForm;
+  Heading, Version: TNewStaticText;
   Keep, Purge: TNewRadioButton;
   ConfirmButton, CancelButton: TNewButton;
   DataPath: String;
 begin
   Result := False;
   DataPath := ExpandConstant('{localappdata}\AstralStation');
-  Form := CreateCustomForm(315, 114, False, False);
+  Form := CreateCustomForm(380, 200, False, False);
   try
-    Form.Caption := '卸载星间驿站';
+    Form.Caption := '星间驿站';
+    Form.ClientWidth := ScaleX(380);
+    Heading := TNewStaticText.Create(Form);
+    Heading.Parent := Form;
+    Heading.Font.Size := 14;
+    Heading.Font.Style := [fsBold];
+    Heading.Caption := '卸载星间驿站';
+    Heading.Left := ScaleX(22);
+    Heading.Top := ScaleY(14);
+    Version := TNewStaticText.Create(Form);
+    Version.Parent := Form;
+    Version.Caption := '{#DisplayVersion}';
+    Version.Left := Heading.Left;
+    Version.Top := Heading.Top + Heading.Height + ScaleY(4);
     Keep := TNewRadioButton.Create(Form);
     Keep.Parent := Form;
-    Keep.SetBounds(ScaleX(16), ScaleY(10), Form.ClientWidth - ScaleX(32), ScaleY(22));
-    Keep.Caption := '仅卸载程序';
+    Keep.SetBounds(Heading.Left, Version.Top + Version.Height + ScaleY(14), Form.ClientWidth - 2 * Heading.Left, ScaleY(22));
+    Keep.Caption := '仅卸载程序，保留本地数据';
     Purge := TNewRadioButton.Create(Form);
     Purge.Parent := Form;
-    Purge.SetBounds(Keep.Left, ScaleY(38), Keep.Width, Keep.Height);
+    Purge.SetBounds(Keep.Left, Keep.Top + Keep.Height + ScaleY(6), Keep.Width, Keep.Height);
     Purge.Caption := '卸载程序并删除本地数据';
     Purge.Visible := SameDesktopUser and DirExists(DataPath);
     Keep.Checked := True;
     CancelButton := TNewButton.Create(Form);
     CancelButton.Parent := Form;
-    CancelButton.SetBounds(Form.ClientWidth - ScaleX(90), ScaleY(74), ScaleX(76), ScaleY(26));
+    CancelButton.SetBounds(Form.ClientWidth - Heading.Left - ScaleX(76), 0, ScaleX(76), ScaleY(26));
     CancelButton.Caption := '取消';
     CancelButton.ModalResult := mrCancel;
     CancelButton.Cancel := True;
     CancelButton.Default := True;
     ConfirmButton := TNewButton.Create(Form);
     ConfirmButton.Parent := Form;
-    ConfirmButton.SetBounds(CancelButton.Left - ScaleX(84), CancelButton.Top, ScaleX(76), ScaleY(26));
+    ConfirmButton.SetBounds(CancelButton.Left - CancelButton.Width - ScaleX(8), 0, CancelButton.Width, CancelButton.Height);
     ConfirmButton.Caption := '卸载';
     ConfirmButton.ModalResult := mrOk;
     if Purge.Visible then CancelButton.Top := Purge.Top + Purge.Height + ScaleY(14)
@@ -789,7 +885,7 @@ begin
       Form.ActiveControl := CancelButton;
       if Form.ShowModal <> mrOk then Exit;
       if not Purge.Visible or not Purge.Checked then begin Result := True; Exit; end;
-      DeleteUserData := TaskDialogMsgBox('删除本地数据？',
+      DeleteUserData := TaskDialogMsgBox('永久删除星间驿站的本地数据？',
         '任务、设置、运行历史、脚本及备份将被永久删除。' + #13#10#13#10 + DataPath,
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2, ['永久删除', '取消'], 0) = IDYES;
     until DeleteUserData;
@@ -822,6 +918,24 @@ begin
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '/ASKDATA') = 0 then InteractiveRemoval := True;
   if InteractiveRemoval then Result := ChooseUninstallData;
+end;
+
+procedure InitializeUninstallProgressForm;
+begin
+  with UninstallProgressForm do begin
+    Constraints.MinWidth := 0;
+    Constraints.MinHeight := 0;
+    ClientWidth := ScaleX(460);
+    LayoutHeader(WizardSmallBitmapImage, PageNameLabel, PageDescriptionLabel, MainPanel);
+    PageNameLabel.Caption := '正在卸载星间驿站';
+    PageDescriptionLabel.Caption := '{#DisplayVersion}';
+    InnerNotebook.Left := ScaleX(22);
+    InnerNotebook.Width := InnerPage.ClientWidth - 2 * InnerNotebook.Left;
+    StatusLabel.Top := ScaleY(6);
+    ProgressBar.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(10);
+    ProgressBar.Height := ScaleY(12);
+    ClientHeight := ClientHeight - InnerNotebook.Height + ProgressBar.Top + ProgressBar.Height + ScaleY(20);
+  end;
 end;
 
 function ContainsLink(const Root: String): Boolean;
@@ -1091,11 +1205,13 @@ var
   DataDirectory, Error: String;
 begin
   if CurUninstallStep = usUninstall then begin
+    if InteractiveRemoval then UninstallProgressForm.StatusLabel.Caption := '正在等待星间驿站退出…';
     Error := PrepareApplication(True);
+    if InteractiveRemoval then UninstallProgressForm.StatusLabel.Caption := '正在移除程序文件…';
     if Error <> '' then RaiseException(Error);
   end;
   if (CurUninstallStep = usDone) and InteractiveRemoval then
-    MsgBox('卸载完成。', mbInformation, MB_OK);
+    MsgBox('星间驿站已卸载。', mbInformation, MB_OK);
   if (CurUninstallStep <> usPostUninstall) or not SameDesktopUser then Exit;
   RemoveLoginEntries;
   if not DeleteUserData then Exit;
