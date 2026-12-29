@@ -23,7 +23,7 @@ public sealed class MonitorSettings : UserControl
         var panel = new StackPanel { Spacing = 12 };
         Content = new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = panel };
         panel.Children.Add(new TextBlock { Text = "实时进程监测", Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
-        panel.Children.Add(new TextBlock { Text = "今日队列和已识别的推荐游戏会自动加入。后台开启时每 30 秒检测进程，记录进入运行日历；关闭主应用后继续记录。", FontSize = 13, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "今日队列和已识别的推荐游戏会自动加入。后台开启时自动检测进程，记录进入运行日历；关闭主应用后继续记录。", FontSize = 13, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(enabled); panel.Children.Add(status);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var add = new Button { Content = "手动添加" }; var recommend = new Button { Content = "推荐添加" }; var check = new Button { Content = "重新扫描并检查后台" };
@@ -101,8 +101,7 @@ public sealed class MonitorSettings : UserControl
     private async Task RefreshStatus(MonitorConfig config)
     {
         var state = await client.Status();
-        status.Text = state is null ? config.Enabled ? "已启用，但后台未运行。可点击“重新扫描并检查后台”。" : "后台监测已关闭。清单保留，启用后开始记录。"
-            : state.Error ?? $"后台独立运行中 · 正在监测 {state.ActiveCount} 个进程 · {state.UpdatedAt:HH:mm:ss} 检查";
+        status.Text = MonitorSettingsViewModel.Describe(config, state);
     }
     private async Task Edit(MonitorGame? old)
     {

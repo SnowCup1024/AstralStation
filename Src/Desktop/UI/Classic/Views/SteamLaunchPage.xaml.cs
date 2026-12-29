@@ -247,7 +247,7 @@ public sealed partial class SteamLaunchPage : UserControl
         var body = new StackPanel { Spacing = 16, MaxWidth = 520 };
         body.Children.Add(toggle);
         body.Children.Add(new TextBlock { Text = "完整配置就绪后默认开启，手动关闭后会保留选择。联动会使用已保存的实际游戏路径并开启后台监测；其他入口启动游戏时只接管 Steam 计时，不打开或关闭官方启动器。", TextWrapping = TextWrapping.Wrap });
-        body.Children.Add(new TextBlock { Text = "从 Steam 启动后最多等待 60 秒进入游戏，超时结束计时并保留启动器。稍后打开游戏，后台每 30 秒检测后会重新接管。", TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+        body.Children.Add(new TextBlock { Text = "从 Steam 启动后最多等待 60 秒进入游戏，超时结束计时并保留启动器。稍后打开游戏，后台检测到后会重新接管。", TextWrapping = TextWrapping.Wrap, FontSize = 13 });
         body.Children.Add(state);
         bool changing = false, checking = false, closed = false;
         async Task ReadState()
