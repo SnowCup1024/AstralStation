@@ -28,7 +28,14 @@ public sealed partial class LaunchPage : UserControl
         RingLabel.Foreground = RingValue.Foreground = RingTask.Foreground = Progress.ProgressBrush;
         LibraryList.ItemsSource = Model.Library;
         QueueList.PointerPressed += ClearEmptySelection; LibraryList.PointerPressed += ClearEmptySelection;
-        Loaded += (_, _) => { session.Changed += Refresh; session.TasksChanged += Reload; Reload(); };
+        Loaded += (_, _) =>
+        {
+            session.Changed += Refresh;
+            session.TasksChanged += Reload;
+            // SaveTasks replaces the task objects. Keep the existing rows when returning to an unchanged list.
+            if (Model.Queue.Select(row => row.Task).SequenceEqual(session.Store.Tasks)) Refresh();
+            else Reload();
+        };
         Unloaded += (_, _) => { session.Changed -= Refresh; session.TasksChanged -= Reload; };
         ready = true; Reload();
     }

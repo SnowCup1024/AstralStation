@@ -15,15 +15,6 @@
       </Border>
       <Border Style="{StaticResource SectionCard}">
         <StackPanel Spacing="12">
-          <TextBlock Text="界面版本" Style="{StaticResource SectionTitleStyle}"/>
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <TextBlock Text="旧版界面" VerticalAlignment="Center"/>
-            <Button Grid.Column="1" x:Name="SwitchUI" Content="使用新版界面"/>
-          </Grid>
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource SectionCard}">
-        <StackPanel Spacing="12">
           <TextBlock Text="安装与更新" Style="{StaticResource SectionTitleStyle}"/>
           <TextBlock x:Name="UpdateStatus" Text="运行安装包可更新、修复或卸载星间驿站。" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Spacing="8">
@@ -74,6 +65,15 @@
           <TextBlock Text="{x:Bind Model.DataPath}" IsTextSelectionEnabled="True"/>
           <Button Content="打开数据目录" Command="{x:Bind Model.OpenFolder}"/>
           <TextBlock Text="任务、状态和历史以 JSON 保存。退出应用不会关闭游戏。" FontSize="13"/>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource SectionCard}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="界面版本" Style="{StaticResource SectionTitleStyle}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="旧版界面" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" x:Name="SwitchUI" Content="使用新版界面"/>
+          </Grid>
         </StackPanel>
       </Border>
     </StackPanel>

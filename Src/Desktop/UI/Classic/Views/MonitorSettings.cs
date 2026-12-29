@@ -101,7 +101,15 @@ public sealed class MonitorSettings : UserControl
     private async Task RefreshStatus(MonitorConfig config)
     {
         var state = await client.Status();
-        status.Text = MonitorSettingsViewModel.Describe(config, state);
+        if (state is null)
+            status.Text = config.Enabled ? "已启用，但未连接到后台。可点击“重新扫描并检查后台”。" : "持续后台监测已关闭。清单保留，启用后开始记录。";
+        else if (!string.IsNullOrWhiteSpace(state.Error)) status.Text = state.Error;
+        else if (state.UpdatedAt == default) status.Text = "后台正在启动…";
+        else
+        {
+            string mode = config.Enabled ? "后台独立运行中" : "后台按需运行中";
+            status.Text = $"{mode} · 正在监测 {state.ActiveCount} 个进程 · {state.UpdatedAt:HH:mm:ss} 检查";
+        }
     }
     private async Task Edit(MonitorGame? old)
     {
