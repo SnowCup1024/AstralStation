@@ -81,7 +81,7 @@ internal sealed class MonitorEngine(string root)
     private void Tick(MonitorConfig config, CancellationToken cancellation)
     {
         var now = DateTimeOffset.Now;
-        var found = new Dictionary<(string Game, int Pid, long Created), MonitorGame>();
+        var found = new Dictionary<(int Pid, long Created), MonitorGame>();
         var targets = Hub.Targets;
         // Temporary targets live in this sample only. The persistent list always takes precedence.
         foreach (var target in targets.Where(t => t.Record))
@@ -107,15 +107,23 @@ internal sealed class MonitorEngine(string root)
             var game = group.Where(g => (g.Path.Length == 0 && !ambiguous.Contains(group.Key) && !uncertain.Contains(group.Key)) || string.Equals(g.Path, process.Path, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(g => g.Path.Length == 0).ThenBy(g => g.FromQueue).FirstOrDefault();
             if (game != null)
-                found[(game.Id, process.Id, process.Created)] = new MonitorGame { Id = game.Id, Path = process.Path,
+                found[(process.Id, process.Created)] = new MonitorGame { Id = game.Id, Path = process.Path,
                     ProcessName = game.ProcessName, DisplayName = game.Name, QueueTaskId = game.QueueTaskId, ResetSeconds = game.ResetSeconds };
         }
         bool changed = false;
         foreach (var record in active.ToArray())
         {
+            // A settings change can reassign the same live process to another list entry.
+            // Keep its original record ID, name and reset cycle through the handover.
+            if (found.TryGetValue((record.ProcessId, record.CreatedUtcTicks), out var owner))
+            {
+                if (record.Game.Id != owner.Id) { record.Game.Id = owner.Id; changed = true; }
+                record.LastSeenAt = now;
+                Track(record);
+                continue;
+            }
             if (!config.Games.Any(g => g.Id == record.Game.Id && (g.Path.Length == 0 || string.Equals(g.Path, record.Game.Path, StringComparison.OrdinalIgnoreCase)) && string.Equals(g.ProcessName, record.Game.ProcessName, StringComparison.OrdinalIgnoreCase)))
             { Finish(record, now, "已移出或修改监测清单"); changed = true; continue; }
-            if (found.ContainsKey((record.Game.Id, record.ProcessId, record.CreatedUtcTicks))) { record.LastSeenAt = now; Track(record); continue; }
             if (uncertain.Contains(record.Game.ProcessName) || scan.Candidates[record.Game.ProcessName].Any(p =>
                 p.Id == record.ProcessId && p.Created == record.CreatedUtcTicks && ambiguous.Contains(record.Game.ProcessName))) continue;
             // A crash/reboot has no exact exit event. Preserve the last observed time, never invent offline playtime.
@@ -125,7 +133,7 @@ internal sealed class MonitorEngine(string root)
             if (exact) end = DateTimeOffset.FromFileTime(exit);
             Finish(record, end < record.StartedAt ? record.StartedAt : end, exact ? "进程退出" : "按最后观测时间结束"); changed = true;
         }
-        var existing = active.Select(r => (r.Game.Id, r.ProcessId, r.CreatedUtcTicks)).ToHashSet();
+        var existing = active.Select(r => (r.ProcessId, r.CreatedUtcTicks)).ToHashSet();
         foreach (var pair in found)
         {
             if (existing.Contains(pair.Key)) continue;
