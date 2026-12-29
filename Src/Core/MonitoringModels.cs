@@ -99,5 +99,6 @@ public sealed record WatchSnapshot(long Revision, ObservedGame[] Games, string[]
     public static readonly WatchSnapshot Empty = new(0, [], []);
 }
 public enum WatchAction { Query, Observe, Release, Discover, Refresh }
-public sealed record WatchRequest(WatchAction Action, WatchTarget[] Targets, int Protocol = 1);
+public sealed record WatchRequest(WatchAction Action, WatchTarget[] Targets, int Protocol = 1, DiscoveryProbe? Probe = null);
+public sealed record DiscoveryProbe(Guid Session, string Entry, ProcessIdentity? Launcher = null);
 public sealed record WatchReply(int Protocol, MonitorStatus Status, WatchSnapshot Snapshot, string? Failure = null);

@@ -54,10 +54,19 @@ async Task Serve()
                     message.Targets is not { Length: <= 512 } || !Enum.IsDefined(message.Action) ? "监测请求无效。" : null;
                 if (error == null && message.Targets.Any(t => t == null || string.IsNullOrWhiteSpace(t.Name) ||
                     string.IsNullOrEmpty(t.Key) || t.Path == null || t.ResetSeconds is < 0 or > 86399)) error = "监测目标无效。";
-                if (error == null && message.Action == WatchAction.Observe)
+                var snapshot = engine.Hub.Snapshot;
+                if (error == null && message.Action == WatchAction.Discover)
+                {
+                    try { snapshot = engine.Hub.Discover(message.Probe); }
+                    catch (Exception ex) { error = ex.Message; }
+                }
+                else if (error == null && message.Action == WatchAction.Observe)
+                {
                     error = await engine.Hub.Observe(message, timeout.Token);
+                    snapshot = engine.Hub.Snapshot;
+                }
                 else if (error == null && message.Action != WatchAction.Query) engine.Hub.Change(message);
-                await MonitorProtocol.Write(pipe, new WatchReply(MonitorProtocol.Version, engine.Status, engine.Hub.Snapshot, error), timeout.Token);
+                await MonitorProtocol.Write(pipe, new WatchReply(MonitorProtocol.Version, engine.Status, snapshot, error), timeout.Token);
                 continue;
             }
             if (request[0] is not (1 or 2)) continue;

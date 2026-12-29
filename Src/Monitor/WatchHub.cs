@@ -2,6 +2,57 @@ using AstralStation.Monitoring;
 
 internal sealed class WatchHub
 {
+    private Guid discovery;
+    private long discoveryEnd;
+    private HashSet<int> baseline = [];
+    private readonly Dictionary<int, ProcessIdentity> family = [];
+
+    // Diagnostic launch only. Never terminate processes found during discovery.
+    public WatchSnapshot Discover(DiscoveryProbe? probe)
+    {
+        if (probe == null || probe.Session == Guid.Empty || !Path.IsPathFullyQualified(probe.Entry))
+            throw new InvalidDataException("识别请求无效。");
+        Interlocked.Exchange(ref expires, Environment.TickCount64 + 10000);
+        var list = new AstralStation.Launch.WindowsProcessHost().Snapshot();
+        if (probe.Session != discovery)
+        {
+            discovery = probe.Session;
+            family.Clear();
+            baseline = list.Select(p => p.Id).ToHashSet();
+            discoveryEnd = Environment.TickCount64 + 20000;
+            return WatchSnapshot.Empty;
+        }
+        if (Environment.TickCount64 > discoveryEnd) throw new TimeoutException("识别已结束。");
+        if (probe.Launcher is { } launcher && !baseline.Contains(launcher.Id)) family.TryAdd(launcher.Id, launcher);
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var candidates = new Dictionary<int, ProcessIdentity>();
+        foreach (var p in list.Where(p => !baseline.Contains(p.Id)))
+        {
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(p.Id);
+                if (process.SessionId == self.SessionId && SteamBridge.Identity(p.Id) is { } identity)
+                    candidates[p.Id] = identity;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+        bool changed;
+        do
+        {
+            changed = false;
+            foreach (var p in list)
+            {
+                if (family.ContainsKey(p.Id) || !candidates.TryGetValue(p.Id, out var identity)) continue;
+                bool child = family.TryGetValue(p.ParentId, out var parent) && parent.Created <= identity.Created &&
+                    (!candidates.TryGetValue(parent.Id, out var current) || current.Created == parent.Created);
+                if (child || identity.Path.Equals(probe.Entry, StringComparison.OrdinalIgnoreCase))
+                { family[p.Id] = identity; changed = true; }
+            }
+        } while (changed);
+        return new(0, family.Values.Where(p => candidates.GetValueOrDefault(p.Id) == p)
+            .Select(p => new ObservedGame(Path.GetFileNameWithoutExtension(p.Path), p)).ToArray(), []);
+    }
+
     private readonly SemaphoreSlim wake = new(0, 1);
     private long expires;
     private WatchTarget[] targets = [];
