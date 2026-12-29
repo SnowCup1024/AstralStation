@@ -19,6 +19,7 @@ internal sealed class MonitorEngine(string root)
         {
             do
             {
+                var pending = Hub.BeginSample();
                 try
                 {
                     if (!loaded)
@@ -35,11 +36,12 @@ internal sealed class MonitorEngine(string root)
                     var config = MonitorData.ReadConfig(root);
                     if (!config.Enabled && !Hub.Leased) break;
                     if (!config.Enabled) { config.Games.Clear(); config.SteamLinkEnabled = false; }
-                    await Tick(config, cancellation); Error = null;
+                    Error = null; await Tick(config, cancellation);
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { break; }
-                catch (Exception ex) { Error = "监测暂停，可在设置检查数据或权限：" + ex.Message; }
+                catch (Exception ex) { Error = "监测暂停，可在设置检查数据或权限：" + ex.Message; pending?.TrySetResult(Error); }
                 Volatile.Write(ref status, new(version, Environment.ProcessId, DateTimeOffset.Now, active.Count, Error, steam.State));
+                pending?.TrySetResult(null);
                 await Hub.Wait(cancellation);
             } while (!cancellation.IsCancellationRequested);
         }
@@ -58,7 +60,8 @@ internal sealed class MonitorEngine(string root)
     {
         var now = DateTimeOffset.Now;
         var found = new Dictionary<(string Game, int Pid, long Created), MonitorGame>();
-        var scan = ProcessCatalog.Capture(config.Games.Select(g => g.ProcessName));
+        var targets = Hub.Targets;
+        var scan = ProcessCatalog.Capture(config.Games.Select(g => g.ProcessName).Concat(targets.Select(t => t.Name)));
         var uncertain = scan.Uncertain;
         foreach (var group in config.Games.GroupBy(g => g.ProcessName, StringComparer.OrdinalIgnoreCase))
         foreach (var process in scan.Candidates[group.Key])
@@ -86,12 +89,24 @@ internal sealed class MonitorEngine(string root)
             var record = new MonitorRecord { Game = pair.Value, ProcessId = pair.Key.Pid, CreatedUtcTicks = pair.Key.Created, StartedAt = now, LastSeenAt = now, ResetSeconds = pair.Value.ResetSeconds };
             MonitorData.SaveRecord(root, record); active.Add(record); changed = true;
         }
-        Hub.Publish(active.Select(r => new ObservedGame(r.Game.Id,
-            new ProcessIdentity(r.ProcessId, r.CreatedUtcTicks, r.Game.Path))).ToArray(), uncertain.ToArray());
+        var observed = active.Select(r => new ObservedGame(r.Game.Id,
+            new ProcessIdentity(r.ProcessId, r.CreatedUtcTicks, r.Game.Path))).ToList();
+        var unknown = new HashSet<string>();
+        foreach (var target in targets)
+        {
+            var candidates = scan.Candidates[target.Name];
+            if (uncertain.Contains(target.Name) || (target.Path.Length == 0 &&
+                candidates.Select(c => c.Path).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any()))
+            { unknown.Add(target.Key); continue; }
+            foreach (var candidate in candidates)
+                if (target.Path.Length == 0 || candidate.Path.Equals(target.Path, StringComparison.OrdinalIgnoreCase))
+                    observed.Add(new(target.Key, candidate));
+        }
+        Hub.Publish(observed.ToArray(), unknown.ToArray());
         recovered = true;
         if (changed || (active.Count > 0 && now - checkpoint >= TimeSpan.FromSeconds(30))) Checkpoint();
         await steam.Tick(config, found.Values.ToArray(), uncertain.Contains("Endfield"), now, cancellation);
-        if (uncertain.Count > 0) throw new IOException("无法确认进程路径或身份：" + string.Join("、", uncertain) + "。不会误记为游戏退出。");
+        if (uncertain.Count > 0) Error = "部分进程身份无法确认。";
     }
     private void Finish(MonitorRecord record, DateTimeOffset end, string reason)
     {

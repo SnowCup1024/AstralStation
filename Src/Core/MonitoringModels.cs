@@ -70,7 +70,29 @@ public sealed record ProcessIdentity(int Id, long Created, string Path)
 {
     public DateTimeOffset Started => DateTimeOffset.FromFileTime(Created);
 }
-public sealed record WatchTarget(string Key, string Name, string Path, string QueueId, int ResetSeconds);
+public sealed record WatchTarget(string Key, string Name, string Path, string QueueId, int ResetSeconds, string DisplayName = "")
+{
+    public static string KeyOf(Launch.LaunchTask task) =>
+        string.Join("|", task.Id, task.Path, string.Join(";", task.ProcessNames));
+
+    public static WatchTarget[] For(Launch.LaunchTask task) => task.ProcessNames.Select(name =>
+    {
+        string path = "";
+        if (task.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(System.IO.Path.GetFileNameWithoutExtension(task.Path), name, StringComparison.OrdinalIgnoreCase))
+            path = System.IO.Path.GetFullPath(task.Path);
+        else
+        {
+            var directory = task.WorkingDirectory.Length > 0 ? task.WorkingDirectory : System.IO.Path.GetDirectoryName(task.Path);
+            if (directory != null && name.IndexOfAny(['/', '\\', ':']) < 0)
+            {
+                string candidate = System.IO.Path.Combine(directory, name + ".exe");
+                if (System.IO.File.Exists(candidate)) path = System.IO.Path.GetFullPath(candidate);
+            }
+        }
+        return new WatchTarget(KeyOf(task), name, path, task.Id, task.ResetSeconds, task.Name);
+    }).ToArray();
+}
 public sealed record ObservedGame(string Key, ProcessIdentity Process, bool ConfirmingExit = false);
 public sealed record WatchSnapshot(long Revision, ObservedGame[] Games, string[] Uncertain)
 {

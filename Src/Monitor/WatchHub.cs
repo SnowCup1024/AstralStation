@@ -7,6 +7,17 @@ internal sealed class WatchHub
     private WatchTarget[] targets = [];
     public WatchTarget[] Targets => Leased ? Volatile.Read(ref targets) : [];
     public bool Leased => Environment.TickCount64 < Interlocked.Read(ref expires);
+    private TaskCompletionSource<string?>? pending;
+    public Task<string?> Observe(WatchRequest request, CancellationToken token)
+    {
+        var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Change(request with { Targets = request.Targets.ToArray() });
+        Volatile.Write(ref pending, completion);
+        if (wake.CurrentCount == 0) wake.Release();
+        return completion.Task.WaitAsync(token);
+    }
+    public TaskCompletionSource<string?>? BeginSample() => Interlocked.Exchange(ref pending, null);
+
     public void Change(WatchRequest request)
     {
         if (request.Action is WatchAction.Observe or WatchAction.Release)

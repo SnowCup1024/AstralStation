@@ -52,7 +52,11 @@ async Task Serve()
                 var message = await MonitorProtocol.Read<WatchRequest>(pipe, timeout.Token);
                 var error = message.Protocol != MonitorProtocol.Version ? "后台协议不匹配。" :
                     message.Targets is not { Length: <= 512 } || !Enum.IsDefined(message.Action) ? "监测请求无效。" : null;
-                if (error is null && message.Action != WatchAction.Query) engine.Hub.Change(message);
+                if (error == null && message.Targets.Any(t => t == null || string.IsNullOrWhiteSpace(t.Name) ||
+                    string.IsNullOrEmpty(t.Key) || t.Path == null || t.ResetSeconds is < 0 or > 86399)) error = "监测目标无效。";
+                if (error == null && message.Action == WatchAction.Observe)
+                    error = await engine.Hub.Observe(message, timeout.Token);
+                else if (error == null && message.Action != WatchAction.Query) engine.Hub.Change(message);
                 await MonitorProtocol.Write(pipe, new WatchReply(MonitorProtocol.Version, engine.Status, engine.Hub.Snapshot, error), timeout.Token);
                 continue;
             }
