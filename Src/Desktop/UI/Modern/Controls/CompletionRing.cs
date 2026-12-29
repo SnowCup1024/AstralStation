@@ -10,18 +10,19 @@ namespace AstralStation.Modern;
 
 public sealed class CompletionRing : Grid
 {
-    private readonly Microsoft.UI.Xaml.Shapes.Path arc = new() { StrokeThickness = 8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-    private readonly Ellipse complete = new() { StrokeThickness = 8, Margin = new(6) };
+    private readonly Microsoft.UI.Xaml.Shapes.Path arc = new() { StrokeThickness = 5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+    private readonly Ellipse complete = new() { StrokeThickness = 5, Margin = new(7.5) };
     private double progress = double.NaN;
     public CompletionRing()
     {
         Width = Height = 224;
-        var track = new Ellipse { StrokeThickness = 8, Margin = new(6) };
+        var track = new Ellipse { StrokeThickness = 5, Margin = new(7.5) };
         Children.Add(track);
         void UpdateBrushes()
         {
-            track.Stroke = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"];
-            arc.Stroke = complete.Stroke = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            track.Opacity = .22;
+            track.Stroke = arc.Stroke = (Brush)Application.Current.Resources["SystemFillColorAttentionBrush"];
+            complete.Stroke = (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"];
         }
         Loaded += (_, _) => UpdateBrushes();
         ActualThemeChanged += (_, _) => UpdateBrushes();
