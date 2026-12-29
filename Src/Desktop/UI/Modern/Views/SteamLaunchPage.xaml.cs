@@ -28,6 +28,7 @@ public sealed partial class SteamLaunchPage : UserControl
     private readonly Button applyAcf = new() { Content = "应用", IsEnabled = false };
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool busy, initialized, arranged;
+    private readonly Expander[] sections;
     private readonly List<(Button Button, string Action)> guarded = [];
     private static TextBox ReadOnly() => new() { IsReadOnly = true, MinWidth = 80 };
     private static PathLabel PathDisplay() => new() { MinWidth = 0, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
@@ -35,6 +36,12 @@ public sealed partial class SteamLaunchPage : UserControl
     internal SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, SteamWorkspace workspace)
     {
         InitializeComponent();
+        sections = [pathsSection, exeSection, manifestSection, optionsSection];
+        foreach (var section in sections)
+        {
+            section.Expanding += (_, _) => UpdateToggle();
+            section.Collapsed += (_, _) => UpdateToggle();
+        }
         this.dialogs = dialogs; this.monitor = monitor;
         statusTimer.Tick += (_, _) => { if (initialized && !busy && !refreshing) Refresh(); };
         Loaded += (_, _) => { Refresh(); statusTimer.Start(); };
@@ -61,8 +68,7 @@ public sealed partial class SteamLaunchPage : UserControl
         gameTitle.Text = SteamLaunch.GameName;
         games.ItemClick += async (_, _) =>
         {
-            catalog.Visibility = Visibility.Collapsed; form.Visibility = back.Visibility = Visibility.Visible; title.Text = SteamLaunch.GameName;
-            viewport.ChangeView(null, 0, null, true);
+            ShowConfiguration();
             await CheckVersion();
         };
         back.Click += (_, _) => ShowGames();
@@ -94,13 +100,13 @@ public sealed partial class SteamLaunchPage : UserControl
         libraryRow.Visibility = service.Libraries.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         basics.Children.Add(libraryRow);
         executable.Children.Add(Row("游戏 EXE 文件", FieldActions(exe, Button("打开所在目录", () => OpenFolder(service.ExePath)))));
-        exeButtonHost.Child = Guarded("生成空 EXE", "exe", () => Change("exe"));
+        exeButtonHost.Child = Guarded("生成空 EXE 文件", "exe", () => Change("exe"));
         executable.Children.Add(Row(exeState, Buttons(exeButtonHost), actions: true));
         manifest.Children.Add(Row("ACF 安装清单", FieldActions(acf, Button("查看内容", ViewAcf), Button("打开所在目录", () => OpenFolder(service.AcfPath)))));
         applyAcf.Click += async (_, _) => await Run(() => Change("acf")); guarded.Add((applyAcf, "acf"));
-        manifest.Children.Add(Row(acfState, Buttons(Guarded("生成清单", "generate", async () => { Pull(); await service.Fetch(); ShowNotice("已生成 ACF 待应用内容，尚未修改 Steam 文件。", false); }), applyAcf), actions: true));
+        manifest.Children.Add(Row(acfState, Buttons(Guarded("获取最新数据并生成", "generate", async () => { Pull(); await service.Fetch(); ShowNotice("已生成 ACF 待应用内容，尚未修改 Steam 文件。", false); }), applyAcf), actions: true));
         launching.Children.Add(Row("Steam 启动选项", options));
-        launching.Children.Add(Row("保存后，请将命令粘贴到 Steam 游戏属性的启动选项。", Buttons(Guarded("保存并复制", "runtime", async () =>
+        launching.Children.Add(Row("点击“保存并复制”后，在 Steam 游戏属性中粘贴并替换原启动选项。", Buttons(Guarded("保存并复制", "runtime", async () =>
         {
             if (await Change("runtime")) { Dialogs.Copy(service.LaunchOptions); ShowNotice("已复制新版无窗口启动选项，请在 Steam 游戏属性中手动替换。", false); }
         })), actions: true));
@@ -138,6 +144,65 @@ public sealed partial class SteamLaunchPage : UserControl
         workspace.Replace(next); service = next; model = new(service, monitor); ReloadSteamLocations(); Pull();
         ShowNotice("已识别 Steam 路径，并刷新账号与安装位置。", false);
     }
+    private void ShowConfiguration()
+    {
+        catalog.Visibility = Visibility.Collapsed;
+        form.Visibility = back.Visibility = Visibility.Visible;
+        title.Text = SteamLaunch.GameName;
+        viewport.ChangeView(null, 0, null, true);
+        Refresh();
+    }
+
+    private void ToggleSteps(object sender, RoutedEventArgs args)
+    {
+        bool expand = sections.Any(section => section.IsEnabled && !section.IsExpanded);
+        foreach (var section in sections) section.IsExpanded = expand && section.IsEnabled;
+        arranged = true;
+        UpdateToggle();
+    }
+
+    private void UpdateToggle()
+    {
+        var enabled = sections.Where(section => section.IsEnabled).ToArray();
+        toggleSteps.Visibility = enabled.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        toggleSteps.Content = enabled.All(section => section.IsExpanded) ? "全部收起"
+            : enabled.Length == sections.Length ? "全部展开" : "展开可用步骤";
+    }
+
+    private void UpdateSteps(SteamLaunchViewModel.Status view)
+    {
+        var blocked = new Dictionary<string, List<int>>();
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var host = steps[i].Host;
+            string? reason = view.StepReasons[i];
+            host.IsEnabled = reason is null;
+            if (reason is null) continue;
+            host.IsExpanded = false;
+            if (!blocked.TryGetValue(reason, out var indices)) blocked[reason] = indices = [];
+            indices.Add(i + 2);
+        }
+        prerequisites.Text = string.Join("\n", blocked.Select(entry =>
+            $"第 {string.Join("、", entry.Value)} 步暂不可用。{entry.Key}"));
+        prerequisites.Visibility = blocked.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        bool placeholder = view.Placeholder.BlockReason is not null && !view.Placeholder.NonEmpty;
+        pathsSection.Header = exeSection.IsEnabled ? "1 · 账号与路径    已选择" : "1 · 账号与路径    待检查";
+        exeSection.Header = "2 · EXE 占位文件" + (view.Placeholder.NonEmpty ? "    非空文件，请检查" : placeholder ? "    已存在" : "    待生成");
+        manifestSection.Header = "3 · ACF 安装清单" + (view.Exists ? "    已存在" : "    待生成");
+        optionsSection.Header = "4 · Steam 启动选项" + (view.Configuration.Ready ? "    已就绪" : "    待设置");
+
+        // Initial guidance only. Polling must not reopen a section the user collapsed.
+        if (!arranged && form.Visibility == Visibility.Visible)
+        {
+            var initial = !exeSection.IsEnabled ? pathsSection
+                : !placeholder || !manifestSection.IsEnabled ? exeSection
+                : !view.Exists || !optionsSection.IsEnabled ? manifestSection : optionsSection;
+            foreach (var section in sections) section.IsExpanded = section == initial;
+            arranged = true;
+        }
+        UpdateToggle();
+    }
+
     public void ShowGames()
     {
         viewport.ChangeView(null, 0, null, true);
@@ -195,30 +260,23 @@ public sealed partial class SteamLaunchPage : UserControl
                 {
                     var view = await model.ReadStatus(actions, prerequisites);
                     if (revision != refreshRevision) continue;
+                    string? applyReason = null;
                     for (int i = 0; i < guarded.Count; i++)
                     {
+                        if (guarded[i].Button == applyAcf) applyReason = view.Reasons[i];
                         guarded[i].Button.IsEnabled = view.Reasons[i] is null;
                         ToolTipService.SetToolTip(guarded[i].Button, view.Reasons[i]);
                         if (guarded[i].Action == "exe") ToolTipService.SetToolTip(exeButtonHost, view.Reasons[i]);
                     }
-                    for (int i = 0; i < steps.Count; i++)
-                    {
-                        bool enabled = view.StepReasons[i] is null;
-                        steps[i].Host.IsEnabled = enabled; if (!enabled) steps[i].Host.IsExpanded = false;
-                        ToolTipService.SetToolTip(steps[i].Host, view.StepReasons[i]);
-                    }
+                    UpdateSteps(view);
                     exe.Text = view.Exe; acf.Text = view.Acf; options.Text = service.LaunchOptions;
                     exeState.Text = view.Placeholder.Text;
                     exeState.Foreground = (Brush)Application.Current.Resources[view.Placeholder.NonEmpty ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush"];
                     acfState.Text = view.AcfState; applyAcf.Content = view.Exists ? "更新" : "应用";
                     bool ready = view.Configuration.Ready;
                     configuration.Text = view.Configuration.Message;
-                    if (!arranged)
-                    {
-                        pathsSection.IsExpanded = !ready;
-                        foreach (var step in steps) step.Host.IsExpanded = !ready && step.Host.IsEnabled;
-                        arranged = true;
-                    }
+                    if (manifestSection.IsEnabled && applyReason is not null)
+                        acfState.Text += "\n" + applyReason;
                     gameState.Text = ready ? "配置已就绪" : view.Exists ? "需要检查配置" : "待配置";
                     stateIcon.Glyph = ready ? "\uE73E" : "\uE946";
                     gameHint.Text = ready ? "" : view.Configuration.Message;

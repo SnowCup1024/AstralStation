@@ -38,9 +38,15 @@
           <TextBlock x:Name="gameHint" Style="{StaticResource SupportingText}" MaxWidth="620" HorizontalAlignment="Left"/>
         </StackPanel>
         <ContentControl x:Name="formHost" HorizontalContentAlignment="Stretch">
-          <StackPanel x:Name="form" Spacing="6" Visibility="Collapsed">
-            <TextBlock x:Name="configuration" Style="{StaticResource SupportingText}" Margin="0,0,0,10"/>
-            <Expander x:Name="pathsSection" Header="1   账号与路径" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel x:Name="form" Spacing="10" Visibility="Collapsed">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <StackPanel Spacing="4" VerticalAlignment="Center">
+                <TextBlock x:Name="configuration" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="prerequisites" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="toggleSteps" Content="全部展开" Click="ToggleSteps" VerticalAlignment="Center"/>
+            </Grid>
+            <Expander x:Name="pathsSection" Header="1 · 账号与路径" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <StackPanel x:Name="basics" Spacing="12"/>
             </Expander>
             <Expander x:Name="exeSection" Header="2   EXE 占位文件" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
