@@ -43,8 +43,25 @@ public sealed partial class SettingsPage : UserControl
         Tray.IsOn = settings.Tray;
         CloseToTray.SelectedIndex = settings.CloseToTray ? 1 : 0;
         CloseToTray.IsEnabled = settings.Tray;
+        TrayHint.Text = settings.Tray
+            ? "可从托盘重新打开窗口，或退出主程序。退出不会关闭游戏。"
+            : "关闭窗口时直接退出。开启托盘后，可改为最小化到托盘。";
         Login.IsOn = Model.Login;
         ready = true;
+    }
+
+    private void FitSections(object sender, SizeChangedEventArgs args)
+    {
+        bool wide = args.NewSize.Width >= 920;
+        Grid.SetColumnSpan(Appearance, wide ? 1 : 2);
+        Grid.SetColumn(Behavior, wide ? 1 : 0);
+        Grid.SetRow(Behavior, wide ? 0 : 1);
+        Grid.SetColumnSpan(Behavior, wide ? 1 : 2);
+        Grid.SetRowSpan(Behavior, wide ? 2 : 1);
+        Behavior.Margin = wide ? new(0) : new(0, 14, 0, 0);
+        Grid.SetRow(Updates, wide ? 1 : 2);
+        Grid.SetColumnSpan(Updates, wide ? 1 : 2);
+        Updates.Margin = new(0, 14, 0, 0);
     }
 
     private void FitSetting(object sender, SizeChangedEventArgs args)
