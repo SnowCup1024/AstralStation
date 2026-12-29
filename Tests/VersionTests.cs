@@ -17,6 +17,15 @@ public class VersionTests
         Assert.Equal(-order, Math.Sign(ProductVersion.Compare(right, left)));
     }
 
+    [Theory]
+    [InlineData("2.0.3.16", "v2.0 Beta 3.16")]
+    [InlineData("2.1.1.1", "v2.1 Beta 1.1")]
+    [InlineData("2.0.4.0", "")]
+    public void TitleBarIdentifiesOnlyBetaBuilds(string version, string expected)
+    {
+        Assert.Equal(expected, ProductVersion.TitleBarVersion(Version.Parse(version)));
+    }
+
     [Fact]
     public void CurrentBuildUsesTheSharedVersionAndChannel()
     {

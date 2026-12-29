@@ -20,7 +20,7 @@ public sealed partial class Shell : UserControl, IWindowSurface
         this.session = session;
         this.dialogs = dialogs;
         InitializeComponent();
-        VersionLabel.Text = AppUpdates.DisplayVersion;
+        AppUpdates.BindTitleBarVersion(VersionLabel);
         routes["launch"] = () => launchPage = new(session, dialogs);
         routes["calendar"] = Calendar;
         routes["steam"] = () =>

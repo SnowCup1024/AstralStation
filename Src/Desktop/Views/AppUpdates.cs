@@ -11,6 +11,12 @@ public static class AppUpdates
     private static readonly Version Current = typeof(AppUpdates).Assembly.GetName().Version!;
     public static string DisplayVersion => ProductVersion.Display(Current);
 
+    internal static void BindTitleBarVersion(TextBlock label)
+    {
+        label.Text = ProductVersion.TitleBarVersion(Current);
+        label.Visibility = label.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private static bool SetupName(string path) => Regex.IsMatch(Path.GetFileName(path), @"^AstralStation-v[0-9]+\.[0-9]+-(?:Release|Beta-[0-9]+)-Setup\.exe$", RegexOptions.CultureInvariant);
     private static void Open(string target) { using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
     public static void Bind(Dialogs dialogs, TextBlock status, Button check, Button local, Button download)

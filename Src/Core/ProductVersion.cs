@@ -6,6 +6,8 @@ public static class ProductVersion
         ? $"v{value.ToString(2)} Release"
         : $"v{value.ToString(2)} Beta {value.Build}.{value.Revision}";
 
+    public static string TitleBarVersion(Version value) => value.Revision > 0 ? Display(value) : string.Empty;
+
     public static int Compare(string? left, string? right)
     {
         // Alpha product metadata used 1.0.0-alpha.N, while file versions used four numbers.
