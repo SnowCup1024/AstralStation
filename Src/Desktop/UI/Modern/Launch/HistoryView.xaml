@@ -11,19 +11,23 @@
         <ScrollViewer>
           <StackPanel Spacing="14">
             <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock x:Name="monthTitle" FontSize="17" VerticalAlignment="Center"/>
-              <Button Grid.Column="1" x:Name="previous" AutomationProperties.Name="上一月" ToolTipService.ToolTip="上一月"><FontIcon Glyph="&#xE76B;" FontSize="14"/></Button>
-              <Button Grid.Column="2" x:Name="next" AutomationProperties.Name="下一月" ToolTipService.ToolTip="下一月"><FontIcon Glyph="&#xE76C;" FontSize="14"/></Button>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Button x:Name="today" Grid.Column="3" Content="今天" Style="{StaticResource SubtleButtonStyle}"/>
+              <TextBlock x:Name="monthTitle" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" x:Name="previous" Style="{StaticResource IconAction}" AutomationProperties.Name="上一月" ToolTipService.ToolTip="上一月"><FontIcon Glyph="&#xE76B;" FontSize="14"/></Button>
+              <Button Grid.Column="2" x:Name="next" Style="{StaticResource IconAction}" AutomationProperties.Name="下一月" ToolTipService.ToolTip="下一月"><FontIcon Glyph="&#xE76C;" FontSize="14"/></Button>
             </Grid>
             <Grid x:Name="calendar" ColumnSpacing="1" RowSpacing="1"/>
           </StackPanel>
         </ScrollViewer>
       </Border>
-      <Border x:Name="detailCard" Grid.Column="1" Grid.RowSpan="2" Style="{StaticResource SectionCard}">
+      <Border x:Name="detailCard" Grid.Column="1" Grid.RowSpan="2" Padding="0,12,0,0">
         <Grid RowSpacing="14">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-          <TextBlock x:Name="dateTitle" FontSize="19" FontWeight="SemiBold"/>
+          <StackPanel Spacing="4" Margin="12,0">
+            <TextBlock x:Name="dateTitle" Style="{StaticResource SectionTitleStyle}"/>
+            <TextBlock x:Name="dayTotal" Style="{StaticResource SupportingText}" ToolTipService.ToolTip="按游戏累加已记录时长，同时运行的不同游戏分别计算。"/>
+          </StackPanel>
           <ListView x:Name="records" Grid.Row="1" SelectionMode="Single" HorizontalContentAlignment="Stretch"/>
           <TextBlock x:Name="empty" Grid.Row="1" MaxWidth="260" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </Grid>

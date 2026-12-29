@@ -43,7 +43,8 @@ internal sealed class HistoryViewModel(LaunchStore store)
 
 internal sealed class HistoryText(LaunchRecord record)
 {
-    public string Summary => Format(record.Time) + (string.IsNullOrEmpty(record.EndTime) ? "" : " — " + Format(record.EndTime)) + (record.ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "")
+    public string Range => Format(record.Time) + (string.IsNullOrEmpty(record.EndTime) ? "" : " — " + Format(record.EndTime));
+    public string Summary => Range + (record.ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "")
         + (record.ObservedDuration is TimeSpan duration ? (record.EndTime.Length == 0 ? " · 已记录 " : " · 共 ") + FormatDuration(duration) : "");
     public string CopyText => $"{record.Name}\n{record.Path}\n{record.Date}\n{Summary}\n{record.Source}" + (record.Note.Length == 0 ? "" : "\n" + record.Note);
     private string Format(string stamp)
@@ -52,7 +53,7 @@ internal sealed class HistoryText(LaunchRecord record)
         int days = (date.Date - DateTime.ParseExact(record.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture)).Days;
         return days == 0 ? date.ToString("HH:mm:ss") : days == 1 ? "次日 " + date.ToString("HH:mm:ss") : stamp;
     }
-    private static string FormatDuration(TimeSpan duration)
+    public static string FormatDuration(TimeSpan duration)
     {
         int hours = (int)duration.TotalHours;
         if (hours > 0) return $"{hours} 小时 {duration.Minutes} 分钟";

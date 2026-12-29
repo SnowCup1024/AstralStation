@@ -4,6 +4,15 @@ namespace AstralStation.Launch;
 
 public static class CalendarMerger
 {
+    // Input is a single day of merged records. Parallel games each contribute their own playtime.
+    public static (int Games, TimeSpan? Duration, bool Incomplete) Summarize(IReadOnlyList<LaunchRecord> day)
+    {
+        int games = day.Select(r => r.GameKey.Length > 0 ? r.GameKey : r.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var known = day.Where(r => r.ObservedDuration.HasValue).ToList();
+        return (games, known.Count == 0 ? null : TimeSpan.FromTicks(known.Sum(r => r.ObservedDuration!.Value.Ticks)),
+            known.Count < day.Count);
+    }
+
     public static List<LaunchRecord> Merge(IEnumerable<LaunchRecord> records)
     {
         static DateTime Stamp(string value) => DateTime.ParseExact(value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);

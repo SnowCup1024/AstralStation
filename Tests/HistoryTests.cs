@@ -40,6 +40,21 @@ public class HistoryTests : TestDirectory
     public void UsesLocalResetAcrossDateBoundaries(int year, int month, int day, int hour, string expected) =>
         Assert.Equal(expected, LaunchTask.Cycle(new DateTime(year, month, day, hour, 0, 0), 14400));
 
+    [Fact]
+    public void DailyTotalsCountGamesOnceAndPreserveUnknownDurations()
+    {
+        var other = Interval(0, 60);
+        other.Path = Path.Combine(Root, "second.exe");
+        var day = CalendarMerger.Merge([Interval(0, 60), Interval(500, 560), other]);
+        var total = CalendarMerger.Summarize(day);
+        Assert.Equal(2, total.Games);
+        Assert.Equal(TimeSpan.FromMinutes(3), total.Duration);
+        Assert.False(total.Incomplete);
+        day[0].ObservedDuration = null;
+        Assert.True(CalendarMerger.Summarize(day).Incomplete);
+        Assert.Null(CalendarMerger.Summarize([day[0]]).Duration);
+    }
+
     private MonitorRecord Session() => new()
     {
         Game = new() { Path = Path.Combine(Root, "game.exe"), ProcessName = "game", QueueTaskId = "task" },

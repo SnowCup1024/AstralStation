@@ -23,12 +23,19 @@ public sealed partial class HistoryView : UserControl
         this.dialogs = dialogs;
         model = new(session.Store);
         InitializeComponent();
+        today.Click += (_, _) =>
+        {
+            var now = DateTime.Today;
+            model.Move((now.Year - model.Month.Year) * 12 + now.Month - model.Month.Month);
+            RefreshIfNeeded(true);
+        };
         previous.Click += (_, _) => MoveMonth(-1);
         next.Click += (_, _) => MoveMonth(1);
         for (int i = 0; i < 7; i++) calendar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         SizeChanged += (_, _) =>
         {
-            bool wide = ActualWidth >= 620;
+            bool wide = ActualWidth >= 660;
+            leftCard.MaxHeight = wide ? double.PositiveInfinity : Math.Max(98, ActualHeight * .48);
             Grid.SetRowSpan(leftCard, wide ? 2 : 1);
             content.ColumnDefinitions[0].Width = wide ? new(308) : new(1, GridUnitType.Star);
             content.ColumnDefinitions[1].Width = wide ? new(1, GridUnitType.Star) : new(0);
@@ -63,17 +70,29 @@ public sealed partial class HistoryView : UserControl
         {
             string key = model.Month.AddDays(day - 1).ToString("yyyy-MM-dd");
             bool hasRecord = model.Snapshot.Dates.BinarySearch(key, StringComparer.Ordinal) >= 0;
-            var button = new ToggleButton { Tag = key, IsChecked = key == model.Selected, Content = day.ToString(), Padding = new(0), Width = 36, Height = 36, MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsEnabled = hasRecord || key == DateTime.Today.ToString("yyyy-MM-dd"), CornerRadius = new(18), BorderThickness = new(hasRecord ? 1.5 : 0) };
-            button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            // Selected dates keep the same fill and text through hover and press.
-            foreach (string state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
+            bool isToday = key == DateTime.Today.ToString("yyyy-MM-dd");
+            var face = new Grid { Width = 28, Height = 34 };
+            face.Children.Add(new TextBlock
             {
-                button.Resources["ToggleButtonBackground" + state] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 62, 101, 185));
-                button.Resources["ToggleButtonForeground" + state] = new SolidColorBrush(Microsoft.UI.Colors.White);
-                button.Resources["ToggleButtonBorderBrush" + state] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 62, 101, 185));
-            }
-            if (hasRecord) button.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 79, 117, 197));
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, key);
+                Text = day.ToString(), HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = isToday ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal
+            });
+            if (hasRecord) face.Children.Add(new TextBlock
+            {
+                Text = "•", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, -3)
+            });
+            var button = new ToggleButton
+            {
+                Tag = key, IsChecked = key == model.Selected, Content = face, Padding = new(0),
+                MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch,
+                IsEnabled = hasRecord || isToday, CornerRadius = new(6), BorderThickness = new(isToday ? 2 : 0)
+            };
+            if (isToday) button.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            if (!hasRecord && !isToday) button.Opacity = .62;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button,
+                key + (isToday ? " 今天" : "") + (hasRecord ? " 有运行记录" : ""));
             button.Click += (_, _) =>
             {
                 model.Selected = key;
@@ -105,7 +124,8 @@ public sealed partial class HistoryView : UserControl
     private void RenderRecords()
     {
         string? selectedId = (records.SelectedItem as ListViewItem)?.Tag is LaunchRecord old ? old.Id : null;
-        records.Items.Clear(); dateTitle.Text = model.Selected is null ? "运行记录" : model.Selected + " · 运行记录";
+        records.Items.Clear(); dateTitle.Text = model.Selected is null ? "运行记录" : DateTime.ParseExact(model.Selected, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).ToString("M月d日 dddd");
+        dayTotal.Text = "";
         empty.Text = model.Selected is null ? "本月没有运行记录。" : model.Selected == DateTime.Today.ToString("yyyy-MM-dd") ? "今日没有运行记录。" : "当天没有运行记录。";
         empty.Visibility = model.Selected is null ? Visibility.Visible : Visibility.Collapsed;
         try
@@ -113,18 +133,35 @@ public sealed partial class HistoryView : UserControl
             notice.Text = model.Snapshot.Errors.Count == 0 ? "" : "部分记录无法读取：\n" + string.Join("\n", model.Snapshot.Errors.Distinct());
             notice.Visibility = model.Snapshot.Errors.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (model.Selected is null) return;
-            foreach (var record in model.Snapshot.Records.Where(r => r.Date == model.Selected))
+            var day = model.Snapshot.Records.Where(r => r.Date == model.Selected).ToArray();
+            var (games, duration, incomplete) = CalendarMerger.Summarize(day);
+            if (day.Length > 0)
+                dayTotal.Text = $"{games} 款游戏" + (duration.HasValue ? $" · 各游戏累计 {HistoryText.FormatDuration(duration.Value)}" : "")
+                    + (incomplete ? " · 部分时长未知" : "");
+            foreach (var record in day)
             {
-                var panel = new StackPanel { Spacing = 1 };
-                panel.VerticalAlignment = VerticalAlignment.Center;
-                panel.Children.Add(new TextBlock { Text = record.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-                panel.Children.Add(new PathLabel { Text = record.Path }); panel.Children.Add(new TextBlock { Text = new HistoryText(record).Summary, FontSize = 13, TextWrapping = TextWrapping.Wrap });
-                panel.Children.Add(new TextBlock { Text = record.Source + (record.Note.Length == 0 ? "" : " · " + record.Note), FontSize = 12, TextWrapping = TextWrapping.Wrap });
-                var row = new Grid { ColumnSpacing = 12 };
-                row.ColumnDefinitions.Add(new() { Width = new(52) }); row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-                var icon = new GameIcon { Path = record.Path };
-                row.Children.Add(icon); row.Children.Add(panel); Grid.SetColumn(panel, 1);
-                var item = new ListViewItem { Content = new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = row, Margin = new(0, 4, 0, 4) }, Tag = record, HorizontalContentAlignment = HorizontalAlignment.Stretch }; records.Items.Add(item);
+                var text = new HistoryText(record);
+                var panel = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+                panel.Children.Add(new TextBlock { Text = record.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis });
+                panel.Children.Add(new TextBlock { Text = text.Range, Style = (Style)Application.Current.Resources["SupportingText"] });
+                if (record.Note.Length > 0)
+                    panel.Children.Add(new TextBlock { Text = record.Note, FontSize = 13, TextWrapping = TextWrapping.Wrap });
+                var row = new Grid { ColumnSpacing = 12, Padding = new(0, 10, 0, 10) };
+                row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new());
+                row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                var icon = new GameIcon { Path = record.Path, Width = 38, Height = 38 };
+                var elapsed = new TextBlock { Text = record.ObservedDuration is TimeSpan time ? HistoryText.FormatDuration(time) : "—",
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(icon);
+                row.Children.Add(panel);
+                row.Children.Add(elapsed);
+                Grid.SetColumn(panel, 1);
+                Grid.SetColumn(elapsed, 2);
+                var item = new ListViewItem { Content = row, Tag = record, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                ToolTipService.SetToolTip(item, text.CopyText);
+                records.Items.Add(item);
                 if (!string.IsNullOrEmpty(selectedId) && record.Id == selectedId) records.SelectedItem = item;
             }
             empty.Visibility = records.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
