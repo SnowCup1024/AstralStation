@@ -62,7 +62,7 @@ internal sealed class WatchHub
     public Task<string?> Observe(WatchRequest request, CancellationToken token)
     {
         var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Change(request with { Targets = request.Targets.ToArray() });
+        SetTargets(request);
         Volatile.Write(ref pending, completion);
         if (wake.CurrentCount == 0) wake.Release();
         return completion.Task.WaitAsync(token);
@@ -71,14 +71,21 @@ internal sealed class WatchHub
 
     public void Change(WatchRequest request)
     {
+        SetTargets(request);
+        if (wake.CurrentCount == 0) wake.Release();
+    }
+
+    private void SetTargets(WatchRequest request)
+    {
         if (request.Action is WatchAction.Observe or WatchAction.Release)
         {
             Volatile.Write(ref targets, request.Targets);
             Interlocked.Exchange(ref expires, request.Action == WatchAction.Release ? 0 : Environment.TickCount64 + 10000);
         }
-        if (wake.CurrentCount == 0) wake.Release();
     }
-    public Task Wait(CancellationToken token) => wake.WaitAsync(Leased ? 1000 : 30000, token);
+
+    public Task Wait(bool monitoring, CancellationToken token) =>
+        wake.WaitAsync(monitoring || Leased ? 1000 : 30000, token);
 
     private WatchSnapshot snapshot = WatchSnapshot.Empty;
     public WatchSnapshot Snapshot => Volatile.Read(ref snapshot);

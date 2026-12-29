@@ -37,6 +37,7 @@ internal sealed class MonitorEngine(string root)
             do
             {
                 var pending = Hub.BeginSample();
+                bool monitoring = active.Count > 0;
                 try
                 {
                     if (!loaded)
@@ -53,13 +54,14 @@ internal sealed class MonitorEngine(string root)
                     var config = MonitorData.ReadConfig(root);
                     if (!config.Enabled && !Hub.Leased) break;
                     if (!config.Enabled) { config.Games.Clear(); config.SteamLinkEnabled = false; }
+                    monitoring = config.Games.Count > 0;
                     Error = null; Tick(config, cancellation);
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { break; }
                 catch (Exception ex) { Error = "监测暂停，可在设置检查数据或权限：" + ex.Message; pending?.TrySetResult(Error); }
                 Volatile.Write(ref status, new(version, Environment.ProcessId, DateTimeOffset.Now, active.Count, Error, steam.State));
                 pending?.TrySetResult(null);
-                await Hub.Wait(cancellation);
+                await Hub.Wait(monitoring, cancellation);
             } while (!cancellation.IsCancellationRequested);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
