@@ -273,7 +273,7 @@ begin
     SetArrayLength(ClosingProcesses, 0);
   end;
   if CloseRequestFailed then begin
-    Result := '星间驿站尚未退出。请完成或关闭程序内的弹窗，检查记录保存错误后重试；不会强制结束游戏或程序。';
+    Result := '星间驿站尚未退出。请处理程序内的弹窗或记录保存错误，然后重试。';
     Exit;
   end;
   if Uninstalling then begin
@@ -300,8 +300,8 @@ begin
     0: Result := '';
     10: Result := 'Steam 计时仍在进行，请稍后重试。';
     11: Result := '星间驿站仍在运行，请先处理程序中的弹窗。';
-    12: Result := '无法验证后台进程或访问权限，请使用启动后台的账户重试。';
-    13: Result := '后台监测程序未响应。';
+    12: Result := '无法访问或确认后台进程。请使用启动后台监测的 Windows 账户重试。';
+    13: Result := '后台监测未响应，请稍候再试。';
     14: Result := '后台仍在保存记录，请稍后重试。';
     15: begin
       SaveFailed := True;
@@ -384,6 +384,7 @@ begin
 
   { Never downgrade a newer registered or actual binary. }
   if StrToVersion(Numeric, Installed) and (ComparePackedVersion(Installed, Current) > 0) then begin
+    if PreviousVersion = '' then PreviousVersion := Numeric;
     InstallMode := '禁止降级';
     Exit;
   end;
@@ -562,56 +563,77 @@ begin
     Confirm := False;
 end;
 
-procedure AddDetail(Row: Integer; Title, Value: String);
+procedure CreateMaintenance;
 var
-  LabelText, Detail: TNewStaticText;
+  Heading, Versions, Hint: String;
+  Location, Note: TNewStaticText;
+  InstalledPath: TNewEdit;
+  Bottom: Integer;
 begin
-  LabelText := TNewStaticText.Create(Maintenance);
-  LabelText.Parent := Maintenance.Surface;
-  LabelText.Caption := Title;
-  LabelText.SetBounds(0, ScaleY(6 + Row * 29), ScaleX(85), ScaleY(23));
-  Detail := TNewStaticText.Create(Maintenance);
-  Detail.Parent := Maintenance.Surface;
-  Detail.AutoSize := False;
-  Detail.ShowAccelChar := False;
-  Detail.WordWrap := True;
-  Detail.SetBounds(ScaleX(96), LabelText.Top, Maintenance.SurfaceWidth - ScaleX(96),
-    Maintenance.SurfaceHeight - LabelText.Top);
-  if Row = 2 then Detail.Anchors := [akLeft, akTop, akRight, akBottom]
-  else begin
-    Detail.Height := ScaleY(25);
-    Detail.Anchors := [akLeft, akTop, akRight];
+  Heading := '维护星间驿站';
+  Versions := '{#DisplayVersion}';
+  Hint := '修复缺失或损坏的程序文件，保留个人数据。';
+  if InstallMode = '更新' then begin
+    Heading := '更新星间驿站';
+    Versions := PreviousVersion + '    →    {#DisplayVersion}';
+    Hint := '';
+  end else if InstallMode = '禁止降级' then begin
+    Heading := '已安装更高版本';
+    Versions := '当前 ' + PreviousVersion + '    ·    安装包 {#DisplayVersion}';
+    Hint := '无法降级。请使用与当前版本相同或更新的安装包。';
+  end else if InstallMode = '版本未知' then begin
+    Heading := '无法确认已安装版本';
+    Versions := '安装包 {#DisplayVersion}';
+    Hint := '无法核对版本，已停止安装。请检查上述目录中的程序文件和安装信息。';
   end;
-  Detail.Caption := Value;
+  Maintenance := CreateCustomPage(wpSelectDir, Heading, Versions);
+  if PreviousDirectory = '' then Exit;
+
+  Location := TNewStaticText.Create(Maintenance);
+  Location.Parent := Maintenance.Surface;
+  Location.Font.Style := [fsBold];
+  Location.Caption := '安装位置';
+  Location.Top := ScaleY(5);
+  InstalledPath := TNewEdit.Create(Maintenance);
+  InstalledPath.Parent := Maintenance.Surface;
+  InstalledPath.SetBounds(0, Location.Top + Location.Height + ScaleY(8),
+    Maintenance.SurfaceWidth, WizardForm.DirEdit.Height);
+  InstalledPath.Anchors := [akLeft, akTop, akRight];
+  InstalledPath.ReadOnly := True;
+  InstalledPath.Text := PreviousDirectory;
+  Location.FocusControl := InstalledPath;
+  Bottom := InstalledPath.Top + InstalledPath.Height;
+  if Hint <> '' then begin
+    Note := TNewStaticText.Create(Maintenance);
+    Note.Parent := Maintenance.Surface;
+    Note.AutoSize := False;
+    Note.WordWrap := True;
+    Note.SetBounds(0, Bottom + ScaleY(12), Maintenance.SurfaceWidth, ScaleY(18));
+    Note.Anchors := [akLeft, akTop, akRight];
+    Note.Caption := Hint;
+    WizardForm.AdjustLabelHeight(Note);
+    Bottom := Note.Top + Note.Height;
+  end;
+  SizeWizard(Bottom + ScaleY(18));
 end;
 
 procedure InitializeWizard;
-var
-  Heading: String;
 begin
   StoppedMonitors := TStringList.Create;
   CheckedFiles := TStringList.Create; CheckedFiles.Sorted := True;
   ChangedFiles := TStringList.Create; ChangedFiles.Sorted := True;
   DetectInstallMode(PreviousDirectory);
   Log(Format('AstralStation: mode=%s; previous=%s; target={#FileVersion}', [InstallMode, PreviousVersion]));
-  Heading := '维护星间驿站';
-  if InstallMode = '更新' then Heading := '更新星间驿站';
-  if InstallMode = '禁止降级' then Heading := '已安装更高版本';
-  if InstallMode = '版本未知' then Heading := '无法确认已安装版本';
   LayoutWizard;
-  Maintenance := CreateCustomPage(wpSelectDir, Heading, '');
+  CreateMaintenance;
   if PreviousDirectory = '' then WizardForm.DirEdit.Text := NewInstallDirectory
   else WizardForm.DirEdit.Text := PreviousDirectory;
   WizardForm.DirEdit.OnChange := @DirectoryChanged;
-  AddDetail(0, '当前版本', PreviousVersion);
-  if InstallMode = '更新' then AddDetail(1, '更新版本', '{#DisplayVersion}')
-  else AddDetail(1, '安装包版本', '{#DisplayVersion}');
-  AddDetail(2, '安装位置', PreviousDirectory);
   RemoveButton := TNewButton.Create(WizardForm);
   RemoveButton.Parent := WizardForm.NextButton.Parent;
-  RemoveButton.SetBounds(WizardForm.NextButton.Left - WizardForm.NextButton.Width - ScaleX(8), WizardForm.NextButton.Top,
+  RemoveButton.SetBounds(ScaleX(22), WizardForm.NextButton.Top,
     WizardForm.NextButton.Width, WizardForm.NextButton.Height);
-  RemoveButton.Anchors := [akRight, akBottom];
+  RemoveButton.Anchors := [akLeft, akBottom];
   RemoveButton.Caption := '卸载(&U)';
   RemoveButton.OnClick := @StartRemoval;
   RemoveButton.Visible := False;
