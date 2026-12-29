@@ -53,6 +53,13 @@ public sealed partial class Shell : UserControl, IWindowSurface
         if (args.SelectedItem is not NavigationViewItem { Tag: string key } || !routes.TryGetValue(key, out var factory)) return;
         if (!pages.TryGetValue(key, out var page)) pages[key] = page = factory();
         ResetPage(page);
+        // Constrain the viewport itself. Centering its child can offset the scroll extent.
+        PageHost.MaxWidth = key switch
+        {
+            "settings" => 1080,
+            "about" => 1286,
+            _ => double.PositiveInfinity
+        };
         PageHost.Content = page;
         PageHost.ContentTransitions = new TransitionCollection { new EntranceThemeTransition() };
         if (session is not null) session.SetManaging(key == "launch" && launchPage?.IsLibrary == true);

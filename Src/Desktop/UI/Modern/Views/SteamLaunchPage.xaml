@@ -3,8 +3,8 @@
  xmlns:ui="using:AstralStation.Modern"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid RowDefinitions="*,Auto">
-    <ScrollViewer x:Name="viewport" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="{StaticResource PageInsets}" Spacing="20" MaxWidth="1024" HorizontalAlignment="Stretch">
+    <ScrollViewer x:Name="viewport" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch">
+      <StackPanel Margin="{StaticResource PageInsets}" Spacing="20" HorizontalAlignment="Stretch">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <Button x:Name="back" Visibility="Collapsed" Style="{StaticResource IconAction}"
                   AutomationProperties.Name="返回游戏列表" ToolTipService.ToolTip="返回游戏列表">
