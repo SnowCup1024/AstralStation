@@ -22,7 +22,6 @@ internal sealed class MonitorEngine(string root)
     public MonitorStatus Status => Volatile.Read(ref status) ?? new(version, Environment.ProcessId, default, 0, Error, null);
     public async Task Run(CancellationToken cancellation)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         try
         {
             do
@@ -41,13 +40,15 @@ internal sealed class MonitorEngine(string root)
                         loaded = true;
                     }
                     var config = MonitorData.ReadConfig(root);
-                    if (!config.Enabled) break;
+                    if (!config.Enabled && !Hub.Leased) break;
+                    if (!config.Enabled) { config.Games.Clear(); config.SteamLinkEnabled = false; }
                     await Tick(config, cancellation); Error = null;
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { break; }
                 catch (Exception ex) { Error = "监测暂停，可在设置检查数据或权限：" + ex.Message; }
                 Volatile.Write(ref status, new(version, Environment.ProcessId, DateTimeOffset.Now, active.Count, Error, steam.State));
-            } while (await timer.WaitForNextTickAsync(cancellation));
+                await Hub.Wait(cancellation);
+            } while (!cancellation.IsCancellationRequested);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         finally

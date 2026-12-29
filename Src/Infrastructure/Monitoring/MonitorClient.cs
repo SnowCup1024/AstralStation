@@ -35,6 +35,27 @@ public sealed partial class MonitorClient(string root)
     private readonly MonitorWorker worker = new(root, Executable);
     public Task<MonitorStatus?> Status() => worker.Status();
 
+    private bool requested;
+    public async Task ConnectForQueue()
+    {
+        await lifecycle.WaitAsync();
+        try
+        {
+            if (requested) return;
+            await worker.Start(demand: true);
+            requested = true;
+        }
+        finally { lifecycle.Release(); }
+    }
+
+    public async Task ReleaseQueue()
+    {
+        if (!requested) return;
+        requested = false;
+        try { await MonitorProtocol.Exchange(root, new(WatchAction.Release, []), default); }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine(ex); } // Lease expires on disconnect.
+    }
+
     private WatchReply? latest;
     public event Action<WatchSnapshot>? ObservationsChanged;
     public async Task<WatchSnapshot> Observe(WatchRequest request, CancellationToken token = default)
@@ -71,7 +92,13 @@ public sealed partial class MonitorClient(string root)
             try
             {
                 if (enabled) { RegisterLogin(); await worker.Start(); }
-                else { registry.DeleteValue(Identity, false); await worker.Stop(); }
+                else
+                {
+                    registry.DeleteValue(Identity, false);
+                    if (!requested) await worker.Stop();
+                    else if (await worker.Status() != null)
+                        await MonitorProtocol.Exchange(root, new(WatchAction.Refresh, []), default);
+                }
             }
             catch
             {

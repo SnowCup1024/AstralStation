@@ -28,6 +28,7 @@ using var cancellation = new CancellationTokenSource();
 try { new AstralStation.Storage.DataPaths(root).Import(); }
 catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode = 1; return; }
 var engine = new MonitorEngine(root);
+if (arguments.Contains("--on-demand")) engine.Hub.Change(new(WatchAction.Observe, []));
 var server = Serve();
 try { await engine.Run(cancellation.Token); }
 catch (Exception ex) { engine.Error = ex.Message; Environment.ExitCode = 1; }
@@ -50,7 +51,8 @@ async Task Serve()
             {
                 var message = await MonitorProtocol.Read<WatchRequest>(pipe, timeout.Token);
                 var error = message.Protocol != MonitorProtocol.Version ? "后台协议不匹配。" :
-                    message.Targets is not { Length: <= 512 } || message.Action != WatchAction.Query ? "监测请求无效。" : null;
+                    message.Targets is not { Length: <= 512 } || !Enum.IsDefined(message.Action) ? "监测请求无效。" : null;
+                if (error is null && message.Action != WatchAction.Query) engine.Hub.Change(message);
                 await MonitorProtocol.Write(pipe, new WatchReply(MonitorProtocol.Version, engine.Status, engine.Hub.Snapshot, error), timeout.Token);
                 continue;
             }

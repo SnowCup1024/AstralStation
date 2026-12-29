@@ -97,9 +97,9 @@ internal sealed class MonitorWorker(string root, string executable)
         }
         catch (ArgumentException) { }
     }
-    public async Task Start()
+    public async Task Start(bool demand = false)
     {
-        if (!MonitorData.ReadConfig(root).Enabled) return;
+        if (!demand && !MonitorData.ReadConfig(root).Enabled) return;
         if (!File.Exists(executable)) throw new FileNotFoundException("后台监测程序缺失，请重新安装。", executable);
         var status = await Status();
         string version = FileVersionInfo.GetVersionInfo(executable).ProductVersion ?? "";
@@ -108,7 +108,9 @@ internal sealed class MonitorWorker(string root, string executable)
             if (ProductVersion.Compare(status.Version, version) >= 0) return;
             await Stop();
         }
-        using var process = Process.Start(new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, ArgumentList = { "--data-dir", root } });
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, ArgumentList = { "--data-dir", root } };
+        if (demand) start.ArgumentList.Add("--on-demand");
+        using var process = Process.Start(start);
         for (int attempt = 0; attempt < 12; attempt++)
         {
             if (await Status() is not null) return;
