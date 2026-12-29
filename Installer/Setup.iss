@@ -509,7 +509,31 @@ begin
     Confirm := False;
 end;
 
-procedure AddVersion(Name, Value: String; var Y, ValueLeft: Integer);
+{ Native word wrapping can clip a path that contains no spaces. }
+function WrapPath(LabelText: TNewStaticText; Path: String; MaxWidth: Integer): String;
+var
+  I, Cut: Integer;
+begin
+  Result := '';
+  LabelText.AutoSize := True;
+  while Path <> '' do begin
+    LabelText.Caption := Path;
+    if LabelText.Width <= MaxWidth then Break;
+    Cut := 0;
+    for I := 1 to Length(Path) do begin
+      LabelText.Caption := Copy(Path, 1, I);
+      if LabelText.Width > MaxWidth then Break;
+      if Path[I] = '\' then Cut := I;
+    end;
+    if Cut = 0 then Cut := I - 1;
+    if Cut < 1 then Cut := 1;
+    Result := Result + Copy(Path, 1, Cut) + #13#10;
+    Delete(Path, 1, Cut);
+  end;
+  Result := Result + Path;
+end;
+
+procedure AddMaintenanceRow(Name, Value: String; var Y, ValueLeft: Integer);
 var
   LabelText, ValueText: TNewStaticText;
 begin
@@ -520,17 +544,21 @@ begin
   if ValueLeft = 0 then ValueLeft := LabelText.Width + ScaleX(16);
   ValueText := TNewStaticText.Create(Maintenance);
   ValueText.Parent := Maintenance.Surface;
+  ValueText.ShowAccelChar := False;
+  if Name = '安装位置' then
+    Value := WrapPath(ValueText, Value, Maintenance.SurfaceWidth - ValueLeft);
+  ValueText.AutoSize := False;
+  ValueText.WordWrap := True;
+  ValueText.SetBounds(ValueLeft, Y, Maintenance.SurfaceWidth - ValueLeft, LabelText.Height);
+  ValueText.Anchors := [akLeft, akTop, akRight];
   ValueText.Caption := Value;
-  ValueText.Left := ValueLeft;
-  ValueText.Top := Y;
-  Y := Y + LabelText.Height + ScaleY(8);
+  WizardForm.AdjustLabelHeight(ValueText);
+  Y := Y + ValueText.Height + ScaleY(8);
 end;
 
 procedure CreateMaintenance;
 var
   Heading, Hint, Target: String;
-  LabelText: TNewStaticText;
-  InstalledPath: TNewEdit;
   Y, ValueLeft: Integer;
 begin
   Heading := '维护星间驿站';
@@ -551,23 +579,10 @@ begin
   if PreviousDirectory = '' then Exit;
   Y := 0;
   ValueLeft := 0;
-  if InstallMode = '版本未知' then AddVersion('当前版本', '未知', Y, ValueLeft)
-  else AddVersion('当前版本', PreviousVersion, Y, ValueLeft);
-  if InstallMode <> '修复安装' then AddVersion(Target, '{#DisplayVersion}', Y, ValueLeft);
-
-  LabelText := TNewStaticText.Create(Maintenance);
-  LabelText.Parent := Maintenance.Surface;
-  LabelText.Caption := '安装位置';
-  LabelText.Top := Y + ScaleY(8);
-  InstalledPath := TNewEdit.Create(Maintenance);
-  InstalledPath.Parent := Maintenance.Surface;
-  InstalledPath.SetBounds(0, LabelText.Top + LabelText.Height + ScaleY(6),
-    Maintenance.SurfaceWidth, WizardForm.DirEdit.Height);
-  InstalledPath.Anchors := [akLeft, akTop, akRight];
-  InstalledPath.ReadOnly := True;
-  InstalledPath.AutoSelect := False;
-  InstalledPath.Text := PreviousDirectory;
-  LabelText.FocusControl := InstalledPath;
+  if InstallMode = '版本未知' then AddMaintenanceRow('当前版本', '未知', Y, ValueLeft)
+  else AddMaintenanceRow('当前版本', PreviousVersion, Y, ValueLeft);
+  if InstallMode <> '修复安装' then AddMaintenanceRow(Target, '{#DisplayVersion}', Y, ValueLeft);
+  AddMaintenanceRow('安装位置', PreviousDirectory, Y, ValueLeft);
 end;
 
 procedure InitializeWizard;
