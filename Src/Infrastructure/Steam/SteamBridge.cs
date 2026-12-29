@@ -111,23 +111,11 @@ public static class SteamBridge
     }
     public static (List<ProcessIdentity> Processes, bool Uncertain) Find(string path)
     {
-        var found = new List<ProcessIdentity>(); bool uncertain = false;
-        using var current = Process.GetCurrentProcess();
-        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
-        using (process)
-        {
-            try
-            {
-                if (process.SessionId != current.SessionId) continue;
-                var identity = Identity(process.Id);
-                if (identity is null) { if (!process.HasExited) uncertain = true; }
-                else if (string.Equals(identity.Path, path, StringComparison.OrdinalIgnoreCase)) found.Add(identity);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { if (!SafeExited(process)) uncertain = true; }
-        }
-        return (found, uncertain);
+        string name = Path.GetFileNameWithoutExtension(path);
+        var scan = ProcessCatalog.Capture([name]);
+        return (scan.Candidates[name].Where(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase)).ToList(),
+            scan.Uncertain.Contains(name));
     }
-    private static bool SafeExited(Process process) { try { return process.HasExited; } catch { return false; } }
     public static async Task<BridgeStatus?> Query(string config)
     {
         try

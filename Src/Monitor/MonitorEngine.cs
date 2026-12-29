@@ -1,10 +1,5 @@
 using AstralStation.Monitoring;
-using System.Diagnostics;
-using System.IO.Pipes;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
 
 internal sealed class MonitorEngine(string root)
 {
@@ -13,8 +8,6 @@ internal sealed class MonitorEngine(string root)
     private DateTimeOffset checkpoint;
     private bool loaded, recovered;
     private readonly SteamLinkController steam = new(readConfig: () => MonitorData.ReadConfig(root));
-    private readonly int sessionId = CurrentSession();
-    private static int CurrentSession() { using var current = Process.GetCurrentProcess(); return current.SessionId; }
     public string? Error { get; set; }
     private readonly string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
     public WatchHub Hub { get; } = new();
@@ -65,39 +58,16 @@ internal sealed class MonitorEngine(string root)
     {
         var now = DateTimeOffset.Now;
         var found = new Dictionary<(string Game, int Pid, long Created), MonitorGame>();
-        var uncertain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var selected = config.Games.ToDictionary(g => g.Id);
-        var groups = config.Games.Concat(active.Select(r => r.Game)).DistinctBy(g => g.Id)
-            .GroupBy(g => g.ProcessName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
-        // GetProcessesByName enumerates the system too. One snapshot serves every selected game.
-        foreach (var process in groups.Count == 0 ? Array.Empty<Process>() : Process.GetProcesses())
+        var scan = ProcessCatalog.Capture(config.Games.Select(g => g.ProcessName));
+        var uncertain = scan.Uncertain;
+        foreach (var group in config.Games.GroupBy(g => g.ProcessName, StringComparer.OrdinalIgnoreCase))
+        foreach (var process in scan.Candidates[group.Key])
         {
-            using (process)
-            {
-                string? name = null;
-                try
-                {
-                    name = process.ProcessName;
-                    if (!groups.TryGetValue(name, out var group)) continue;
-                    if (process.SessionId != sessionId) continue;
-                    var handle = OpenProcess(0x1000, false, process.Id);
-                    if (handle == 0) { if (!process.HasExited) uncertain.Add(name); continue; }
-                    try
-                    {
-                        var path = new StringBuilder(32768); int length = path.Capacity;
-                        if (!QueryFullProcessImageNameW(handle, 0, path, ref length) || !GetProcessTimes(handle, out long created, out _, out _, out _))
-                        { uncertain.Add(name); continue; }
-                        string actualPath = path.ToString();
-                        var game = group.Where(g => selected.ContainsKey(g.Id) && (g.Path.Length == 0 || string.Equals(g.Path, actualPath, StringComparison.OrdinalIgnoreCase)))
-                            .OrderBy(g => g.Path.Length == 0).ThenBy(g => g.FromQueue).FirstOrDefault();
-                        if (game is not null)
-                            found[(game.Id, process.Id, created)] = new MonitorGame { Id = game.Id, Path = actualPath, ProcessName = game.ProcessName, DisplayName = game.DisplayName, QueueTaskId = game.QueueTaskId, ResetSeconds = game.ResetSeconds };
-                    }
-                    finally { CloseHandle(handle); }
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-                { if (name is not null && groups.ContainsKey(name)) uncertain.Add(name); }
-            }
+            var game = group.Where(g => g.Path.Length == 0 || string.Equals(g.Path, process.Path, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(g => g.Path.Length == 0).ThenBy(g => g.FromQueue).FirstOrDefault();
+            if (game != null)
+                found[(game.Id, process.Id, process.Created)] = new MonitorGame { Id = game.Id, Path = process.Path,
+                    ProcessName = game.ProcessName, DisplayName = game.Name, QueueTaskId = game.QueueTaskId, ResetSeconds = game.ResetSeconds };
         }
         bool changed = false;
         foreach (var record in active.ToArray())
@@ -129,8 +99,4 @@ internal sealed class MonitorEngine(string root)
         MonitorData.SaveRecord(root, record); active.Remove(record);
     }
     private void Checkpoint() { MonitorData.Atomic(activeFile, active); checkpoint = DateTimeOffset.Now; }
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern nint OpenProcess(uint access, bool inherit, int pid);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageNameW(nint handle, uint flags, StringBuilder path, ref int length);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(nint handle, out long created, out long exit, out long kernel, out long user);
-    [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
 }
