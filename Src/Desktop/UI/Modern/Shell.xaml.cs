@@ -20,7 +20,6 @@ public sealed partial class Shell : UserControl, IWindowSurface
         this.session = session;
         this.dialogs = dialogs;
         InitializeComponent();
-        VersionLabel.Text = AppUpdates.DisplayVersion;
         routes["launch"] = () => launchPage = new(session, dialogs);
         routes["calendar"] = Calendar;
         routes["steam"] = () =>
@@ -69,7 +68,7 @@ public sealed partial class Shell : UserControl, IWindowSurface
     }
     private FrameworkElement Calendar()
     {
-        var panel = new Grid { Margin = new(16, 12, 16, 12), RowSpacing = 16 };
+        var panel = new Grid { Margin = (Thickness)Application.Current.Resources["PageInsets"], RowSpacing = 16 };
         panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
         panel.Children.Add(new TextBlock { Text = "运行日历", Style = (Style)Application.Current.Resources["PageTitleStyle"] });
         var history = new HistoryView(session, dialogs); panel.Children.Add(history); Grid.SetRow(history, 1);

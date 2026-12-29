@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:launch="using:AstralStation.Launch"
  xmlns:services="using:AstralStation.Modern">
- <Grid Margin="16,12,16,12" RowSpacing="0" AllowDrop="True" DragOver="FilesOver" Drop="FilesDrop">
+ <Grid Margin="{StaticResource PageInsets}" RowSpacing="0" AllowDrop="True" DragOver="FilesOver" Drop="FilesDrop">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Grid ColumnSpacing="12" Padding="0,0,0,8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
