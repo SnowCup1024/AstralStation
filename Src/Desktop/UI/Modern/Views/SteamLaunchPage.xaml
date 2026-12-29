@@ -5,29 +5,38 @@
   <Grid RowDefinitions="*,Auto">
     <ScrollViewer x:Name="viewport" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch">
       <StackPanel Margin="{StaticResource PageInsets}" Spacing="20" HorizontalAlignment="Stretch">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <Button x:Name="back" Visibility="Collapsed" Style="{StaticResource IconAction}"
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button x:Name="back" Margin="0,0,10,0" Visibility="Collapsed" Style="{StaticResource IconAction}"
                   AutomationProperties.Name="返回游戏列表" ToolTipService.ToolTip="返回游戏列表">
             <FontIcon Glyph="&#xE72B;" FontSize="16"/>
           </Button>
-          <TextBlock Grid.Column="1" x:Name="title" Text="Steam 启动国服" Style="{StaticResource PageTitleStyle}"/>
+          <TextBlock Grid.Column="1" x:Name="title" VerticalAlignment="Center" Text="Steam 启动国服" Style="{StaticResource PageTitleStyle}"/>
           <Button Grid.Column="2" x:Name="linkSettings" Content="时长联动" IsEnabled="False"/>
         </Grid>
-        <Button x:Name="games" IsEnabled="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                Padding="18,16" CornerRadius="8" AutomationProperties.Name="明日方舟：终末地配置">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-            <ui:GameIcon x:Name="icon"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
-              <TextBlock x:Name="gameTitle" Style="{StaticResource SectionTitleStyle}"/>
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon x:Name="stateIcon" FontSize="14" Glyph="&#xE823;"/>
-                <TextBlock x:Name="gameState" Text="正在读取配置…" Style="{StaticResource SupportingText}"/>
-              </StackPanel>
-              <TextBlock x:Name="gameHint" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Style="{StaticResource SupportingText}"/>
-            </StackPanel>
-            <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14"/>
-          </Grid>
-        </Button>
+        <StackPanel x:Name="catalog" Spacing="14">
+          <TextBlock Text="选择游戏配置国服启动。通过其他入口启动游戏时，可用“时长联动”在 Steam 中计时。"
+                     Style="{StaticResource SupportingText}"/>
+          <GridView x:Name="games" IsEnabled="False" SelectionMode="None" IsItemClickEnabled="True"
+                    ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    AutomationProperties.Name="支持的游戏">
+            <GridView.ItemsPanel>
+              <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal"/></ItemsPanelTemplate>
+            </GridView.ItemsPanel>
+            <GridViewItem x:Name="gameTile" Padding="0" Margin="0,0,12,12" AutomationProperties.Name="明日方舟：终末地配置">
+              <Border x:Name="tileFrame" Style="{StaticResource SectionCard}" BorderThickness="2" Width="212" Padding="12,18">
+                <StackPanel Spacing="10" HorizontalAlignment="Center">
+                  <ui:GameIcon x:Name="icon" HorizontalAlignment="Center"/>
+                  <TextBlock x:Name="gameTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center"/>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                    <FontIcon x:Name="stateIcon" FontSize="14" Glyph="&#xE823;"/>
+                    <TextBlock x:Name="gameState" Text="正在读取配置…" Style="{StaticResource SupportingText}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </GridViewItem>
+          </GridView>
+          <TextBlock x:Name="gameHint" Style="{StaticResource SupportingText}" MaxWidth="620" HorizontalAlignment="Left"/>
+        </StackPanel>
         <ContentControl x:Name="formHost" HorizontalContentAlignment="Stretch">
           <StackPanel x:Name="form" Spacing="6" Visibility="Collapsed">
             <TextBlock x:Name="configuration" Style="{StaticResource SupportingText}" Margin="0,0,0,10"/>

@@ -48,7 +48,7 @@ public sealed partial class SteamLaunchPage : UserControl
         catch (Exception ex)
         {
             initialized = false;
-            games.Visibility = Visibility.Collapsed;
+            catalog.Visibility = Visibility.Collapsed;
             title.Text = "Steam 启动国服";
             ShowNotice(ErrorMessage(ex), true);
         }
@@ -59,9 +59,10 @@ public sealed partial class SteamLaunchPage : UserControl
         model = new(service, monitor);
         linkSettings.Click += async (_, _) => await Run(ShowSteamLink);
         gameTitle.Text = SteamLaunch.GameName;
-        games.Click += async (_, _) =>
+        games.ItemClick += async (_, _) =>
         {
-            games.Visibility = Visibility.Collapsed; form.Visibility = back.Visibility = Visibility.Visible; title.Text = SteamLaunch.GameName;
+            catalog.Visibility = Visibility.Collapsed; form.Visibility = back.Visibility = Visibility.Visible; title.Text = SteamLaunch.GameName;
+            viewport.ChangeView(null, 0, null, true);
             await CheckVersion();
         };
         back.Click += (_, _) => ShowGames();
@@ -140,7 +141,7 @@ public sealed partial class SteamLaunchPage : UserControl
     public void ShowGames()
     {
         viewport.ChangeView(null, 0, null, true);
-        games.Visibility = Visibility.Visible; form.Visibility = back.Visibility = Visibility.Collapsed;
+        catalog.Visibility = Visibility.Visible; form.Visibility = back.Visibility = Visibility.Collapsed;
         title.Text = "Steam 启动国服"; if (initialized) notice.IsOpen = false;
     }
     private Task? startupScan;
@@ -222,8 +223,11 @@ public sealed partial class SteamLaunchPage : UserControl
                     stateIcon.Glyph = ready ? "\uE73E" : "\uE946";
                     gameHint.Text = ready ? "" : view.Configuration.Message;
                     gameHint.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
-                    ToolTipService.SetToolTip(games, view.Configuration.Message);
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(games, view.Configuration.Message);
+                    tileFrame.BorderBrush = (Brush)Application.Current.Resources[ready
+                        ? "SystemFillColorSuccessBrush" : "CardStrokeColorDefaultBrush"];
+                    stateIcon.Foreground = (Brush)Application.Current.Resources[ready
+                        ? "SystemFillColorSuccessBrush" : "TextFillColorSecondaryBrush"];
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(gameTile, view.Configuration.Message);
                 }
                 catch (Exception ex) { if (revision == refreshRevision) ShowNotice(ErrorMessage(ex), true); }
             } while (revision != refreshRevision);
