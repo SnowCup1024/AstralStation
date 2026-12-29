@@ -67,30 +67,32 @@
    </PivotItem>
    <PivotItem Margin="0" AutomationProperties.Name="任务库"><PivotItem.Header><TextBlock Text="任务库" FontSize="17"/></PivotItem.Header>
     <Grid RowSpacing="12"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Grid>
-      <ListView x:Name="LibraryList" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
+     <Border Style="{StaticResource SectionCard}" Padding="6" VerticalAlignment="Top" MinHeight="148">
+      <Grid RowDefinitions="Auto,*">
+       <Grid x:Name="LibraryHead" ColumnDefinitions="*,104,104,24" Padding="26,8,26,12" BorderThickness="0,0,0,1"
+             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <TextBlock Text="启动顺序与任务" Style="{StaticResource SupportingText}"/>
+        <TextBlock Grid.Column="1" Text="每日重置" Style="{StaticResource SupportingText}"/>
+        <TextBlock Grid.Column="2" Text="启动前等待" Style="{StaticResource SupportingText}"/>
+       </Grid>
+       <ListView Grid.Row="1" x:Name="LibraryList" SizeChanged="LibrarySizeChanged" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
                 DragItemsStarting="ReorderStarting" DragItemsCompleted="Reordered" SelectionMode="Single"
                 HorizontalContentAlignment="Stretch" KeyDown="TaskKey" DoubleTapped="DoubleEdit"
                 RightTapped="TaskMenu" SelectionChanged="SelectionChanged">
        <ListView.ItemTemplate>
         <DataTemplate x:DataType="launch:TaskRow">
-         <Grid Padding="4,10" ColumnDefinitions="24,Auto,*,Auto,Auto" ColumnSpacing="10" SizeChanged="LibraryRowSize">
-          <TextBlock Text="{x:Bind Order}" VerticalAlignment="Center" Style="{StaticResource SupportingText}"/>
+         <Grid Padding="4,12" ColumnDefinitions="24,Auto,*,Auto,24" ColumnSpacing="10" SizeChanged="LibraryRowSize">
+          <Border Grid.ColumnSpan="5" Style="{StaticResource RowDivider}" VerticalAlignment="Top" Margin="0,-12,0,0" Opacity="{x:Bind SeparatorOpacity}"/>
+          <TextBlock Text="{x:Bind Order}" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource SupportingText}"/>
           <services:GameIcon Grid.Column="1" Path="{x:Bind Path}"/>
-          <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
-           <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+           <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="16" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
            <services:PathLabel Text="{x:Bind Path}"/>
            <TextBlock x:Name="CompactDetail" Text="{x:Bind Detail}" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
           </StackPanel>
-          <Grid Grid.Column="3" x:Name="Timing" ColumnDefinitions="80,76">
-           <StackPanel Spacing="3">
-            <TextBlock Text="每日重置" Style="{StaticResource SupportingText}"/>
-            <TextBlock Text="{x:Bind ResetLabel}"/>
-           </StackPanel>
-           <StackPanel Grid.Column="1" Spacing="3">
-            <TextBlock Text="启动等待" Style="{StaticResource SupportingText}"/>
-            <TextBlock Text="{x:Bind DelayText}"/>
-           </StackPanel>
+          <Grid Grid.Column="3" x:Name="Timing" ColumnDefinitions="104,104" VerticalAlignment="Center">
+           <TextBlock Text="{x:Bind ResetLabel}"/>
+           <TextBlock Grid.Column="1" Text="{x:Bind DelayText}"/>
           </Grid>
           <FontIcon Grid.Column="4" Glyph="&#xE700;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     ToolTipService.ToolTip="拖动调整顺序" AutomationProperties.Name="拖动调整顺序"/>
@@ -98,16 +100,17 @@
         </DataTemplate>
        </ListView.ItemTemplate>
       </ListView>
-      <TextBlock x:Name="EmptyLibrary" VerticalAlignment="Center" HorizontalAlignment="Center"
-                 Style="{StaticResource SupportingText}" Text="可将游戏或脚本拖到这里"/>
-     </Grid>
-     <Grid x:Name="LibraryActions" Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="6" Padding="0,10,0,0"
-           BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Visibility="Collapsed">
-      <Button Content="编辑" Click="EditSelected" ToolTipService.ToolTip="编辑任务 (F2)"/>
-      <Button Grid.Column="1" Content="启动选项" Click="OptionsSelected"/>
-      <Button Grid.Column="3" Click="MoveUp" Style="{StaticResource IconAction}" ToolTipService.ToolTip="上移 (Ctrl+↑)" AutomationProperties.Name="上移任务"><FontIcon Glyph="&#xE74A;"/></Button>
-      <Button Grid.Column="4" Click="MoveDown" Style="{StaticResource IconAction}" ToolTipService.ToolTip="下移 (Ctrl+↓)" AutomationProperties.Name="下移任务"><FontIcon Glyph="&#xE74B;"/></Button>
-      <Button Grid.Column="5" Click="MoreActions" Style="{StaticResource IconAction}" ToolTipService.ToolTip="更多操作" AutomationProperties.Name="更多操作"><FontIcon Glyph="&#xE712;"/></Button>
+      <TextBlock Grid.RowSpan="2" x:Name="EmptyLibrary" VerticalAlignment="Center" HorizontalAlignment="Center"
+                 Style="{StaticResource SupportingText}" Text="点击“添加任务”，或拖入游戏和脚本。"/>
+      </Grid>
+     </Border>
+     <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8" Padding="0,12,0,0"
+           BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+      <Button x:Name="EditButton" Content="编辑任务" Click="EditSelected" ToolTipService.ToolTip="编辑任务 (F2)"/>
+      <Button Grid.Column="1" x:Name="OptionsButton" Content="启动选项" Click="OptionsSelected" ToolTipService.ToolTip="启动选项 (Ctrl+E)"/>
+      <Button Grid.Column="3" x:Name="UpButton" Click="MoveUp" Style="{StaticResource IconAction}" ToolTipService.ToolTip="上移 (Ctrl+↑)" AutomationProperties.Name="上移任务"><FontIcon Glyph="&#xE74A;"/></Button>
+      <Button Grid.Column="4" x:Name="DownButton" Click="MoveDown" Style="{StaticResource IconAction}" ToolTipService.ToolTip="下移 (Ctrl+↓)" AutomationProperties.Name="下移任务"><FontIcon Glyph="&#xE74B;"/></Button>
+      <Button Grid.Column="5" x:Name="MoreButton" Click="MoreActions" Style="{StaticResource IconAction}" ToolTipService.ToolTip="更多操作" AutomationProperties.Name="更多操作"><FontIcon Glyph="&#xE712;"/></Button>
      </Grid>
     </Grid>
    </PivotItem>

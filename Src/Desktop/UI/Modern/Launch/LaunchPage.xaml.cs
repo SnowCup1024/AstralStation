@@ -62,7 +62,10 @@ public sealed partial class LaunchPage : UserControl
         RunButton.Content = selectedDone ? "重试任务" : "启动任务";
         MarkButton.Visibility = selectedDone ? Visibility.Collapsed : Visibility.Visible;
         ClearButton.Visibility = selectedDone ? Visibility.Visible : Visibility.Collapsed;
-        LibraryActions.Visibility = LibraryList.SelectedItem is TaskRow ? Visibility.Visible : Visibility.Collapsed;
+        EditButton.IsEnabled = OptionsButton.IsEnabled = MoreButton.IsEnabled = LibraryList.SelectedIndex >= 0;
+        UpButton.IsEnabled = LibraryList.SelectedIndex > 0;
+        DownButton.IsEnabled = LibraryList.SelectedIndex >= 0 && LibraryList.SelectedIndex < Model.Library.Count - 1;
+        UpdateLibraryHeader();
     }
     public static Brush StateBrush(string status) => (Brush)Application.Current.Resources[
         status.Length == 0 ? "SystemFillColorSuccessBrush" : "TextFillColorPrimaryBrush"];
@@ -87,6 +90,8 @@ public sealed partial class LaunchPage : UserControl
     private Task Perform(string id, string action)
     {
         if (!CanPerform(action)) return Task.CompletedTask;
+        if (IsLibrary && ((action == "up" && !UpButton.IsEnabled) || (action == "down" && !DownButton.IsEnabled)))
+            return Task.CompletedTask;
         if (action is not ("copy" or "folder")) return Model.Action(id, action);
         var row = Model.Queue.FirstOrDefault(item => item.Id == id);
         if (row is not null)
@@ -105,10 +110,15 @@ public sealed partial class LaunchPage : UserControl
     private async void EditSelected(object sender, RoutedEventArgs e) => await SelectedAction("edit");
     private async void OptionsSelected(object sender, RoutedEventArgs e) => await SelectedAction("options");
     private void MoreActions(object sender, RoutedEventArgs args) => ShowMenu((FrameworkElement)sender, Selected);
+    private bool CompactLibrary => LibraryList.ActualWidth < 740;
+    private void LibrarySizeChanged(object sender, SizeChangedEventArgs args) => UpdateLibraryHeader();
+    private void UpdateLibraryHeader() =>
+        LibraryHead.Visibility = CompactLibrary || Model.Library.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+
     private void LibraryRowSize(object sender, SizeChangedEventArgs args)
     {
         var row = (Grid)sender;
-        bool compact = args.NewSize.Width < 530;
+        bool compact = CompactLibrary;
         if (row.FindName("CompactDetail") is TextBlock detail && row.FindName("Timing") is Grid timing)
         {
             detail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
