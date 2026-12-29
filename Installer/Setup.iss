@@ -45,6 +45,7 @@ SetupIconFile={#AppIcon}
 UninstallDisplayIcon={app}\AstralStation.exe
 UninstallDisplayName=星间驿站
 WizardStyle=modern
+WizardSmallImageFile=..\Src\Desktop\Assets\App.png
 WizardSizePercent=100,100
 Compression=lzma2/normal
 SolidCompression=yes
@@ -59,7 +60,9 @@ DialogFontSize=10
 
 [Messages]
 WizardSelectDir=安装星间驿站
-SelectDirDesc={#DisplayVersion}
+SelectDirDesc={#DisplayVersion}    ·    游戏启动管理与运行时间记录
+DiskSpaceMBLabel=所需空间  [mb] MB
+DiskSpaceGBLabel=所需空间  [gb] GB
 SelectDirLabel3=安装位置
 SelectDirBrowseLabel=
 FinishedHeadingLabel=安装完成
@@ -90,6 +93,7 @@ const
 var
   PreviousDirectory: String;
   Maintenance: TWizardPage;
+  AvailableSpace: TNewStaticText;
   RemoveButton: TNewButton;
   WasRunning, LeavingSetup: Boolean;
   DeleteUserData, InteractiveRemoval: Boolean;
@@ -430,15 +434,83 @@ begin
   Result := True;
 end;
 
-procedure DirectoryChanged(Sender: TObject);
-begin
-  CheckedFiles.Clear; ChangedFiles.Clear;
-  if WizardForm.CurPageID = wpSelectDir then
-    WizardForm.NextButton.Enabled := Trim(WizardForm.DirEdit.Text) <> '';
-end;
-
 function GetDriveType(Root: String): Integer;
   external 'GetDriveTypeW@kernel32.dll stdcall';
+
+procedure DirectoryChanged(Sender: TObject);
+var
+  Path, Parent: String;
+  Free, Total: Int64;
+begin
+  CheckedFiles.Clear; ChangedFiles.Clear;
+  if WizardForm.CurPageID <> wpSelectDir then Exit;
+  Path := Trim(WizardForm.DirEdit.Text);
+  WizardForm.NextButton.Enabled := Path <> '';
+  AvailableSpace.Caption := '';
+  if (Copy(Path, 2, 2) <> ':\') or (GetDriveType(Copy(Path, 1, 3)) <> 3) then Exit;
+  Path := RemoveBackslashUnlessRoot(Path);
+  while not DirExists(Path) do begin
+    Parent := ExtractFileDir(Path);
+    if (Parent = Path) or (Length(Parent) < 3) then Exit;
+    Path := Parent;
+  end;
+  if GetSpaceOnDisk64(AddBackslash(Path), Free, Total) then begin
+    if Free >= 1073741824 then
+      AvailableSpace.Caption := Format('可用空间  %.1f GB', [Free / 1073741824.0])
+    else AvailableSpace.Caption := Format('可用空间  %d MB', [Free div 1048576]);
+  end;
+end;
+
+procedure SizeWizard(ContentHeight: Integer);
+begin
+  with WizardForm do begin
+    Constraints.MinHeight := 0;
+    ClientHeight := ClientHeight - InnerNotebook.Height + ContentHeight;
+    Constraints.MinHeight := Height;
+  end;
+end;
+
+procedure LayoutWizard;
+var
+  Inset, Side, TextLeft: Integer;
+begin
+  with WizardForm do begin
+    BorderStyle := bsSizeable;
+    Constraints.MinWidth := 0;
+    ClientWidth := ScaleX(460);
+    Constraints.MinWidth := Width;
+    Inset := ScaleX(22);
+    InnerNotebook.Left := Inset;
+    InnerNotebook.Width := InnerPage.ClientWidth - 2 * Inset;
+    Side := ScaleY(42);
+    WizardSmallBitmapImage.Anchors := [akLeft, akTop];
+    WizardSmallBitmapImage.SetBounds(Inset, (MainPanel.Height - Side) div 2, Side, Side);
+    WizardSmallBitmapImage.Stretch := True;
+    TextLeft := Inset + Side + ScaleX(14);
+    PageNameLabel.Font.Size := 14;
+    PageNameLabel.SetBounds(TextLeft, (MainPanel.Height - ScaleY(44)) div 2,
+      MainPanel.Width - TextLeft - Inset, ScaleY(25));
+    PageDescriptionLabel.SetBounds(TextLeft, PageNameLabel.Top + PageNameLabel.Height,
+      PageNameLabel.Width, ScaleY(19));
+    SelectDirBitmapImage.Visible := False;
+    SelectDirBrowseLabel.Visible := False;
+    SelectDirLabel.SetBounds(0, ScaleY(5), InnerNotebook.Width, ScaleY(20));
+    SelectDirLabel.Font.Style := [fsBold];
+    DirBrowseButton.SetBounds(InnerNotebook.Width - ScaleX(76), ScaleY(30), ScaleX(76), ScaleY(26));
+    DirEdit.SetBounds(0, DirBrowseButton.Top + (DirBrowseButton.Height - DirEdit.Height) div 2,
+      DirBrowseButton.Left - ScaleX(8), DirEdit.Height);
+    DiskSpaceLabel.Anchors := [akLeft, akTop];
+    DiskSpaceLabel.SetBounds(0, DirBrowseButton.Top + DirBrowseButton.Height + ScaleY(12),
+      InnerNotebook.Width div 2, ScaleY(20));
+    AvailableSpace := TNewStaticText.Create(WizardForm);
+    AvailableSpace.Parent := SelectDirPage;
+    AvailableSpace.AutoSize := False;
+    AvailableSpace.Alignment := taRightJustify;
+    AvailableSpace.SetBounds(DiskSpaceLabel.Width, DiskSpaceLabel.Top, DiskSpaceLabel.Width, DiskSpaceLabel.Height);
+    AvailableSpace.Anchors := [akTop, akRight];
+    SizeWizard(DiskSpaceLabel.Top + DiskSpaceLabel.Height + ScaleY(12));
+  end;
+end;
 
 function NewInstallDirectory: String;
 begin
@@ -526,14 +598,7 @@ begin
   if InstallMode = '更新' then Heading := '更新星间驿站';
   if InstallMode = '禁止降级' then Heading := '已安装更高版本';
   if InstallMode = '版本未知' then Heading := '无法确认已安装版本';
-  WizardForm.BorderStyle := bsSizeable;
-  WizardForm.ClientHeight := WizardForm.ClientHeight - ScaleY(50);
-  WizardForm.Constraints.MinWidth := WizardForm.Width;
-  WizardForm.Constraints.MinHeight := WizardForm.Height;
-  WizardForm.WizardSmallBitmapImage.Visible := False;
-  WizardForm.PageNameLabel.Font.Size := 13;
-  WizardForm.PageNameLabel.Height := ScaleY(25);
-  WizardForm.PageDescriptionLabel.Top := WizardForm.PageNameLabel.Top + ScaleY(26);
+  LayoutWizard;
   Maintenance := CreateCustomPage(wpSelectDir, Heading, '');
   if PreviousDirectory = '' then WizardForm.DirEdit.Text := NewInstallDirectory
   else WizardForm.DirEdit.Text := PreviousDirectory;
