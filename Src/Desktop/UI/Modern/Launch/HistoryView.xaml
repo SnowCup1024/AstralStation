@@ -38,16 +38,27 @@
               <Button Grid.Column="2" x:Name="next" Style="{StaticResource IconAction}" AutomationProperties.Name="下一月" ToolTipService.ToolTip="下一月"><FontIcon Glyph="&#xE76C;" FontSize="14"/></Button>
             </Grid>
             <Grid x:Name="calendar" ColumnSpacing="1" RowSpacing="1"/>
+            <StackPanel x:Name="gameTotals" Visibility="Collapsed" Spacing="10" BorderThickness="0,1,0,0"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,12,0,0">
+              <TextBlock Text="当天游戏时长" FontWeight="SemiBold"/>
+              <StackPanel x:Name="totalRows" Spacing="8"/>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Border>
       <Border x:Name="detailCard" Grid.Column="1" Grid.RowSpan="2" Padding="0,4,0,0">
         <Grid RowSpacing="10">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-          <StackPanel Spacing="4" Margin="6,0">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="6,0">
+           <StackPanel Spacing="4">
             <TextBlock x:Name="dateTitle" Style="{StaticResource SectionTitleStyle}"/>
             <TextBlock x:Name="dayTotal" Style="{StaticResource SupportingText}" ToolTipService.ToolTip="按游戏累加已记录时长，同时运行的不同游戏分别计算。"/>
-          </StackPanel>
+           </StackPanel>
+           <Button x:Name="recordActions" Grid.Column="1" Style="{StaticResource IconAction}" IsEnabled="False"
+                   ToolTipService.ToolTip="选中记录后可复制记录、路径或打开所在目录" AutomationProperties.Name="记录操作">
+             <FontIcon Glyph="&#xE712;"/>
+           </Button>
+          </Grid>
           <ListView x:Name="records" Grid.Row="1" SelectionMode="Single" HorizontalContentAlignment="Stretch"/>
           <TextBlock x:Name="empty" Grid.Row="1" MaxWidth="260" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </Grid>

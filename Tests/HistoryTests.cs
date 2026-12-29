@@ -55,6 +55,30 @@ public class HistoryTests : TestDirectory
         Assert.Null(CalendarMerger.Summarize([day[0]]).Duration);
     }
 
+    [Fact]
+    public void GameTotalsUseMergedTimeAndKeepUnknownSessionsSeparate()
+    {
+        var second = Interval(600, 660);
+        second.GameKey = second.Path.ToUpperInvariant();
+        second.Path = Path.Combine(Root, "shortcut.lnk");
+        var unknown = Interval(0, 60);
+        unknown.Path = Path.Combine(Root, "other.exe");
+        unknown.EndTime = "";
+        var day = CalendarMerger.Merge([Interval(0, 90), Interval(60, 120), second, unknown]);
+
+        var totals = CalendarMerger.SummarizeGames(day).ToArray();
+        Assert.Equal(2, totals.Length);
+        Assert.Equal(TimeSpan.FromMinutes(3), totals[0].Duration);
+        Assert.False(totals[0].Incomplete);
+        Assert.Null(totals[1].Duration);
+        Assert.True(totals[1].Incomplete);
+
+        day.Single(r => r.Path == second.Path).ObservedDuration = null;
+        var partial = CalendarMerger.SummarizeGames(day).First();
+        Assert.Equal(TimeSpan.FromMinutes(2), partial.Duration);
+        Assert.True(partial.Incomplete);
+    }
+
     private MonitorRecord Session() => new()
     {
         Game = new() { Path = Path.Combine(Root, "game.exe"), ProcessName = "game", QueueTaskId = "task" },

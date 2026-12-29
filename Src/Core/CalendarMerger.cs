@@ -4,13 +4,39 @@ namespace AstralStation.Launch;
 
 public static class CalendarMerger
 {
+    private static string Identity(LaunchRecord record) =>
+        record.GameKey.Length > 0 ? record.GameKey : record.Path;
+
     // Input is a single day of merged records. Parallel games each contribute their own playtime.
     public static (int Games, TimeSpan? Duration, bool Incomplete) Summarize(IReadOnlyList<LaunchRecord> day)
     {
-        int games = day.Select(r => r.GameKey.Length > 0 ? r.GameKey : r.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        var known = day.Where(r => r.ObservedDuration.HasValue).ToList();
-        return (games, known.Count == 0 ? null : TimeSpan.FromTicks(known.Sum(r => r.ObservedDuration!.Value.Ticks)),
-            known.Count < day.Count);
+        int games = day.Select(Identity).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var total = SumDurations(day);
+        return (games, total.Duration, total.Incomplete);
+    }
+
+    private static (TimeSpan? Duration, bool Incomplete) SumDurations(IEnumerable<LaunchRecord> records)
+    {
+        TimeSpan? duration = null;
+        bool incomplete = false;
+        foreach (var record in records)
+        {
+            if (record.ObservedDuration is TimeSpan elapsed) duration = (duration ?? TimeSpan.Zero) + elapsed;
+            else incomplete = true;
+        }
+        return (duration, incomplete);
+    }
+
+    public static IEnumerable<(LaunchRecord Game, TimeSpan? Duration, bool Incomplete)> SummarizeGames(
+        IReadOnlyList<LaunchRecord> day)
+    {
+        return day.GroupBy(Identity, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
+            {
+                var total = SumDurations(group);
+                return (Game: group.First(), total.Duration, total.Incomplete);
+            })
+            .OrderByDescending(entry => entry.Duration);
     }
 
     public static List<LaunchRecord> Merge(IEnumerable<LaunchRecord> records)

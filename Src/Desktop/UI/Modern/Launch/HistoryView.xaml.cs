@@ -42,6 +42,11 @@ public sealed partial class HistoryView : UserControl
             Grid.SetColumn(detailCard, wide ? 1 : 0); Grid.SetRow(detailCard, wide ? 0 : 1); Grid.SetRowSpan(detailCard, wide ? 2 : 1);
         };
         records.RightTapped += RecordMenu;
+        records.SelectionChanged += (_, _) => recordActions.IsEnabled = records.SelectedItem is ListViewItem;
+        recordActions.Click += (_, _) =>
+        {
+            if (records.SelectedItem is ListViewItem { Tag: LaunchRecord record }) Menu(recordActions, record);
+        };
         records.KeyDown += async (_, e) =>
         {
             if (e.Key == VirtualKey.Escape) { records.SelectedItem = null; e.Handled = true; return; }
@@ -122,11 +127,35 @@ public sealed partial class HistoryView : UserControl
         previous.IsEnabled = next.IsEnabled = false;
         RefreshIfNeeded(true);
     }
+    private void RenderTotals(LaunchRecord[] day)
+    {
+        foreach (var (game, duration, incomplete) in CalendarMerger.SummarizeGames(day))
+        {
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new());
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var name = new TextBlock { Text = game.Name, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis };
+            ToolTipService.SetToolTip(name, game.Name + "\n" + game.Path);
+            var time = new TextBlock
+            {
+                Text = duration.HasValue ? (incomplete ? "至少 " : "") + HistoryText.FormatDuration(duration.Value) : "时长未知",
+                Style = (Style)Application.Current.Resources["SupportingText"]
+            };
+            Grid.SetColumn(time, 1);
+            row.Children.Add(name);
+            row.Children.Add(time);
+            totalRows.Children.Add(row);
+        }
+        gameTotals.Visibility = totalRows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void RenderRecords()
     {
         string? selectedId = (records.SelectedItem as ListViewItem)?.Tag is LaunchRecord old ? old.Id : null;
         records.Items.Clear(); dateTitle.Text = model.Selected is null ? "运行记录" : DateTime.ParseExact(model.Selected, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).ToString("M月d日 dddd");
         dayTotal.Text = "";
+        totalRows.Children.Clear();
+        gameTotals.Visibility = Visibility.Collapsed;
         empty.Text = model.Selected is null ? "本月没有运行记录。" : model.Selected == DateTime.Today.ToString("yyyy-MM-dd") ? "今日没有运行记录。" : "当天没有运行记录。";
         empty.Visibility = model.Selected is null ? Visibility.Visible : Visibility.Collapsed;
         try
@@ -135,6 +164,7 @@ public sealed partial class HistoryView : UserControl
             notice.Visibility = model.Snapshot.Errors.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (model.Selected is null) return;
             var day = model.Snapshot.Records.Where(r => r.Date == model.Selected).ToArray();
+            RenderTotals(day);
             var (games, duration, incomplete) = CalendarMerger.Summarize(day);
             if (day.Length > 0)
                 dayTotal.Text = $"{games} 款游戏" + (duration.HasValue ? $" · 各游戏累计 {HistoryText.FormatDuration(duration.Value)}" : "")
@@ -164,9 +194,19 @@ public sealed partial class HistoryView : UserControl
     private void Menu(FrameworkElement target, LaunchRecord record)
     {
         var menu = new MenuFlyout(); IDisposable? scope = null;
-        foreach (var label in new[] { "复制完整记录", "复制路径", "打开所在目录" })
+        foreach (var (label, shortcut) in new[] { ("复制完整记录", "Ctrl+C"), ("复制路径", "Ctrl+Shift+C"), ("打开所在目录", "Enter") })
         {
-            var item = new MenuFlyoutItem { Text = label }; item.Click += async (_, _) => { try { if (label == "打开所在目录") DesktopHost.OpenFolder(record.Path); else Dialogs.Copy(label == "复制路径" ? record.Path : new HistoryText(record).CopyText); } catch (Exception ex) { await dialogs.Error(ex.Message); } }; menu.Items.Add(item);
+            var item = new MenuFlyoutItem { Text = label, KeyboardAcceleratorTextOverride = shortcut };
+            item.Click += async (_, _) =>
+            {
+                try
+                {
+                    if (label == "打开所在目录") DesktopHost.OpenFolder(record.Path);
+                    else Dialogs.Copy(label == "复制路径" ? record.Path : new HistoryText(record).CopyText);
+                }
+                catch (Exception ex) { await dialogs.Error(ex.Message); }
+            };
+            menu.Items.Add(item);
         }
         menu.Opened += (_, _) => { interacting = true; scope = session.Interaction(); }; menu.Closed += (_, _) => { scope?.Dispose(); interacting = false; }; menu.ShowAt(target);
     }
