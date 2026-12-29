@@ -1,3 +1,4 @@
+using AstralStation.Services;
 using AstralStation.Monitoring;
 using System.Diagnostics;
 using System.IO.Pipes;
@@ -45,12 +46,20 @@ async Task Serve()
             // One-byte commands keep the local protocol bounded. Other users cannot connect.
             byte[] request = new byte[1];
             if (await pipe.ReadAsync(request, timeout.Token) != 1) continue;
+            if (request[0] == MonitorProtocol.Command)
+            {
+                var message = await MonitorProtocol.Read<WatchRequest>(pipe, timeout.Token);
+                var error = message.Protocol != MonitorProtocol.Version ? "后台协议不匹配。" :
+                    message.Targets is not { Length: <= 512 } || message.Action != WatchAction.Query ? "监测请求无效。" : null;
+                await MonitorProtocol.Write(pipe, new WatchReply(MonitorProtocol.Version, engine.Status, WatchSnapshot.Empty, error), timeout.Token);
+                continue;
+            }
             if (request[0] is not (1 or 2)) continue;
             byte[] reply = JsonSerializer.SerializeToUtf8Bytes(engine.Status);
             await pipe.WriteAsync(reply, timeout.Token); await pipe.FlushAsync(timeout.Token);
             if (request[0] == 2) cancellation.Cancel();
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { }
-        catch (IOException) { }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { }
     }
 }
