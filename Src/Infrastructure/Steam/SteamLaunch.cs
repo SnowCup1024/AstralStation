@@ -12,7 +12,11 @@ internal sealed partial class SteamLaunch
 {
     public const string AppId = "4732690", GameName = "明日方舟：终末地";
     internal static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-    public sealed record Account(string Id, string Name) { public override string ToString() => Name + " · " + Id; }
+    public sealed record Account(string Id, string Name)
+    {
+        public string Label => $"{Name}（{Id}）";
+        public override string ToString() => Name + " · " + Id;
+    }
     public sealed record Depot(string Id, string Manifest);
     public sealed record Metadata(string Name, string InstallDir, string Executable, string Build, List<Depot> Depots);
     public sealed class Settings

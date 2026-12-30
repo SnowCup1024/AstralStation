@@ -10,14 +10,15 @@ public sealed partial class SettingsPage : UserControl
     private readonly Action<int> applyTheme;
     private bool ready;
     internal SettingsPage(SettingsViewModel model, Dialogs dialogs, MonitorClient monitor,
-        string? loginError, Action<int> applyTheme, Action switchUI)
+        string? loginError, Action<int> applyTheme, Action<InterfaceMode> switchUI)
     {
         Model = model;
         this.applyTheme = applyTheme;
         InitializeComponent();
         AppUpdates.Bind(dialogs, UpdateStatus, CheckUpdate, OpenSetup, Download);
         MonitoringCard.Content = new MonitorSettings(dialogs, monitor);
-        SwitchUI.Click += (_, _) => switchUI();
+        SwitchUI.Click += (_, _) => switchUI(InterfaceMode.Classic2);
+        SwitchOther.Click += (_, _) => switchUI(InterfaceMode.Modern);
         void Updated(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => ShowError();
         Loaded += (_, _) => { Model.PropertyChanged += Updated; ShowError(); };
         Unloaded += (_, _) => Model.PropertyChanged -= Updated;

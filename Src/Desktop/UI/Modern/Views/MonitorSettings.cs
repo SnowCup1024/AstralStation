@@ -12,39 +12,22 @@ public sealed class MonitorSettings : UserControl
     private readonly MonitorSettingsViewModel model;
     private readonly Dialogs dialogs;
     private readonly MonitorClient client;
-    private readonly Expander inventory = new() { IsExpanded = true, Padding = new(16, 0, 16, 0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly StackPanel games = new();
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = (double)Application.Current.Resources["CaptionSize"], IsTextSelectionEnabled = true };
-    private readonly ToggleSwitch enabled = new() { OffContent = "按需", OnContent = "持续", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly StackPanel games = new() { Spacing = 8 };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
+    private readonly ToggleSwitch enabled = new() { Header = "持续后台监测", OffContent = "关闭", OnContent = "开启" };
     private bool busy, syncing;
     private DateTime displayedConfig;
-    private int statusRequest;
     public MonitorSettings(Dialogs dialogs, MonitorClient client)
     {
         model = new(client); this.dialogs = dialogs; this.client = client;
         var panel = new StackPanel { Spacing = 12 };
         Content = new Border { Style = (Style)Application.Current.Resources["SectionCard"], Child = panel };
-        var header = new Grid { ColumnSpacing = 12 };
-        header.ColumnDefinitions.Add(new());
-        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        header.Children.Add(new TextBlock { Text = "后台监测", Style = (Style)Application.Current.Resources["SectionTitleStyle"], VerticalAlignment = VerticalAlignment.Center });
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(enabled, "持续后台监测");
-        header.Children.Add(enabled);
-        Grid.SetColumn(enabled, 1);
-        panel.Children.Add(header);
-        panel.Children.Add(status);
-        panel.Children.Add(new TextBlock { Text = "持续监测会在退出主程序后继续记录。按需监测只记录队列发起的任务。今日队列和识别到的推荐游戏会自动加入清单。", Style = (Style)Application.Current.Resources["SupportingText"] });
+        panel.Children.Add(new TextBlock { Text = "实时进程监测", Style = (Style)Application.Current.Resources["SectionTitleStyle"] });
+        panel.Children.Add(new TextBlock { Text = "今日队列和已识别的推荐游戏会自动加入。后台开启时自动检测进程，记录进入运行日历；关闭主应用后继续记录。", FontSize = 13, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(enabled); panel.Children.Add(status);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var add = new Button { Content = "手动添加" };
-        var recommend = new Button { Content = "推荐添加" };
-        var check = new Button { Content = "重新扫描并检查后台" };
-        actions.Children.Add(add);
-        actions.Children.Add(recommend);
-        actions.Children.Add(check);
-        panel.SizeChanged += (_, e) => actions.Orientation = e.NewSize.Width < 460 ? Orientation.Vertical : Orientation.Horizontal;
-        panel.Children.Add(actions);
-        inventory.Content = games;
-        panel.Children.Add(inventory);
+        var add = new Button { Content = "手动添加" }; var recommend = new Button { Content = "推荐添加" }; var check = new Button { Content = "重新扫描并检查后台" };
+        actions.Children.Add(add); actions.Children.Add(recommend); actions.Children.Add(check); panel.Children.Add(actions); panel.Children.Add(games);
         add.Click += async (_, _) => await Guard(() => Edit(null));
         recommend.Click += async (_, _) => await Guard(Recommend);
         check.Click += async (_, _) => await Guard(async () =>
@@ -76,127 +59,84 @@ public sealed class MonitorSettings : UserControl
         busy = true; IsEnabled = false; using var scope = dialogs.Interaction();
         try { await action(); }
         catch (Exception ex) { await dialogs.Error(ex.Message); }
-        finally { IsEnabled = true; busy = false; }
-        await Refresh();
+        finally { await Refresh(); IsEnabled = true; busy = false; }
     }
     private async Task Refresh()
     {
+        syncing = true;
         try
         {
             displayedConfig = model.LastWrite;
-            var config = client.ReadConfig();
-            syncing = true;
-            try { enabled.IsOn = config.Enabled; }
-            finally { syncing = false; }
-            games.Children.Clear();
-            inventory.Header = $"监测清单 · {config.Games.Count}";
-            if (config.Games.Count == 0) games.Children.Add(new TextBlock { Margin = new(0, 8, 0, 8), Text = "尚未添加监测对象。可使用推荐添加或手动添加。", TextWrapping = TextWrapping.Wrap });
+            var config = client.ReadConfig(); enabled.IsOn = config.Enabled; games.Children.Clear();
+            if (config.Games.Count == 0) games.Children.Add(new TextBlock { Text = "尚未添加监测对象。可使用推荐添加或手动添加。", TextWrapping = TextWrapping.Wrap });
             foreach (var game in config.Games)
             {
-                if (games.Children.Count > 0) games.Children.Add(new Border { Style = (Style)Application.Current.Resources["RowDivider"] });
-                games.Children.Add(GameRow(game));
+                var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = Recommendations.DisplayTitle(game.Name), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                text.Children.Add(new PathLabel { Text = game.Path.Length > 0 ? game.Path : "等待进程出现后识别实际 EXE 路径" });
+                text.Children.Add(new TextBlock { Text = "进程：" + game.ProcessName + ".exe，每日 " + game.ResetLabel + " 重置", FontSize = 13 });
+                if (game.FromQueue) text.Children.Add(new TextBlock { Text = "来自今日队列，移出队列后停止自动监测", FontSize = 12 });
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new() { Width = new(40) }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                row.Children.Add(new GameIcon { Path = game.Path, Width = 40, Height = 40 }); row.Children.Add(text); Grid.SetColumn(text, 1);
+                var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+                var edit = new Button { Content = "编辑" }; var remove = new Button { Content = "移除" };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, "编辑监测 " + Recommendations.DisplayTitle(game.Name));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, "移除监测 " + Recommendations.DisplayTitle(game.Name));
+                edit.Click += async (_, _) => await Guard(() => Edit(game));
+                remove.Click += async (_, _) => await Guard(async () =>
+                {
+                    if (!await dialogs.Confirm("移除监测", game.Path + "\n停止此项监测，保留历史记录和正在运行的游戏。")) return;
+                    await model.Remove(game);
+                });
+                if (!game.FromQueue) { buttons.Children.Add(edit); buttons.Children.Add(remove); }
+                row.Children.Add(buttons); Grid.SetColumn(buttons, 2);
+                games.Children.Add(row);
             }
             await RefreshStatus(config);
         }
         catch (Exception ex) { status.Text = ex.Message; }
+        finally { syncing = false; }
     }
-    private Grid GameRow(MonitorGame game)
-    {
-        var row = new Grid { ColumnSpacing = 12, Padding = new(0, 8, 0, 8) };
-        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new());
-        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        row.Children.Add(new GameIcon { Path = game.Path });
-        var text = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = game.Name, FontSize = (double)Application.Current.Resources["ItemTitleSize"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        text.Children.Add(new PathLabel { Text = game.Path.Length > 0 ? game.Path : "进程运行后自动识别 EXE 路径" });
-        text.Children.Add(new TextBlock
-        {
-            Text = $"{game.ProcessName}.exe · 每日 {game.ResetLabel} 重置",
-            Style = (Style)Application.Current.Resources["SupportingText"]
-        });
-        Grid.SetColumn(text, 1);
-        row.Children.Add(text);
-        if (game.FromQueue)
-        {
-            text.Children.Add(new TextBlock
-            {
-                Text = "来自今日队列。请在任务库编辑，移出队列后停止自动监测。",
-                Style = (Style)Application.Current.Resources["SupportingText"]
-            });
-            return row;
-        }
-
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        var edit = new Button { Content = "编辑" };
-        var remove = new Button { Content = "移除" };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, "编辑监测 " + game.Name);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, "移除监测 " + game.Name);
-        edit.Click += async (_, _) => await Guard(() => Edit(game));
-        remove.Click += async (_, _) => await Guard(async () =>
-        {
-            if (await dialogs.Confirm("移除监测", game.Name + "\n" + game.Path + "\n停止此项监测，保留历史记录和正在运行的游戏。"))
-                await model.Remove(game);
-        });
-        actions.Children.Add(edit);
-        actions.Children.Add(remove);
-        Grid.SetColumn(actions, 2);
-        row.Children.Add(actions);
-        return row;
-    }
-
     private async Task RefreshStatus(MonitorConfig config)
     {
-        // A previous poll can finish after a newer edit has refreshed the list.
-        int request = ++statusRequest;
         var state = await client.Status();
-        if (request == statusRequest) status.Text = MonitorSettingsViewModel.Describe(config, state);
+        if (state is null)
+            status.Text = config.Enabled ? "已启用，但未连接到后台。可点击“重新扫描并检查后台”。" : "持续后台监测已关闭。清单保留，启用后开始记录。";
+        else if (!string.IsNullOrWhiteSpace(state.Error)) status.Text = state.Error;
+        else if (state.UpdatedAt == default) status.Text = "后台正在启动…";
+        else
+        {
+            string mode = config.Enabled ? "后台独立运行中" : "后台按需运行中";
+            status.Text = $"{mode}，正在监测 {state.ActiveCount} 个进程，{state.UpdatedAt:HH:mm:ss} 检查";
+        }
     }
     private async Task Edit(MonitorGame? old)
     {
-        var path = new TextBox { Header = "游戏 EXE 路径", Text = old?.Path ?? "" };
+        var path = new TextBox { Header = "游戏 EXE 路径", Text = old?.Path ?? "", MinWidth = 420 };
         var process = new TextBox { Header = "进程名称", Text = old?.ProcessName ?? "", PlaceholderText = "不含目录，可省略 .exe" };
         var reset = new TimePicker { Header = "每日重置时间（本地）", ClockIdentifier = "24HourClock", Time = TimeSpan.FromSeconds(old?.ResetSeconds ?? 14400) };
-        var icon = new GameIcon { Path = path.Text };
-        var pick = new Button { Content = "浏览…", VerticalAlignment = VerticalAlignment.Bottom };
-        var hint = new TextBlock { Style = (Style)Application.Current.Resources["SupportingText"] };
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        if (old is not null && client.QueueReset(old) is int linked) { reset.Time = TimeSpan.FromSeconds(linked); reset.IsEnabled = false; }
+        var pick = new Button { Content = "选择 EXE 文件" }; var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         void SyncReset()
         {
             try
             {
                 var candidate = new MonitorGame { Path = path.Text.Trim().Trim('"'), ProcessName = process.Text.Trim(), DisplayName = old?.DisplayName ?? "" };
-                icon.Path = candidate.Path;
                 int? linkedReset = client.QueueReset(candidate);
-                hint.Text = linkedReset.HasValue ? "重置时间跟随今日队列，请在任务库修改。" : "重置前的运行记录归入前一天。";
                 reset.IsEnabled = linkedReset is null;
                 if (linkedReset is int seconds) reset.Time = TimeSpan.FromSeconds(seconds);
             }
             catch (Exception ex) { error.Text = ex.Message; }
         }
-        if (old is null) hint.Text = "重置前的运行记录归入前一天。";
-        else SyncReset();
         path.LostFocus += (_, _) => SyncReset(); process.LostFocus += (_, _) => SyncReset();
         pick.Click += async (_, _) =>
         {
             try { var file = await dialogs.Pick(".exe"); if (file is not null) { path.Text = file; process.Text = Path.GetFileNameWithoutExtension(file); SyncReset(); } }
             catch (Exception ex) { error.Text = ex.Message; }
         };
-        var panel = new StackPanel { Spacing = 14, Padding = new(0, 0, 8, 0) };
-        var entry = new Grid { ColumnSpacing = 12 };
-        entry.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        entry.ColumnDefinitions.Add(new());
-        entry.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        entry.Children.Add(icon);
-        entry.Children.Add(path);
-        entry.Children.Add(pick);
-        Grid.SetColumn(path, 1);
-        Grid.SetColumn(pick, 2);
-        panel.Children.Add(entry);
-        panel.Children.Add(process);
-        panel.Children.Add(reset);
-        panel.Children.Add(hint);
-        panel.Children.Add(error);
+        var panel = new StackPanel { Spacing = 12 }; panel.Children.Add(path); panel.Children.Add(pick); panel.Children.Add(process); panel.Children.Add(reset); panel.Children.Add(error);
+        panel.Children.Add(new TextBlock { Text = "同一游戏已在今日队列时，重置时间跟随队列任务，请在任务库修改。", FontSize = 13, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog { Title = old is null ? "添加进程监测" : "编辑进程监测", Content = new ScrollViewer { Content = panel }, PrimaryButtonText = "保存", CloseButtonText = "取消" };
         MonitorGame? accepted = null;
         dialog.PrimaryButtonClick += (_, e) =>
@@ -214,28 +154,17 @@ public sealed class MonitorSettings : UserControl
             }
             catch (Exception ex) { accepted = null; error.Text = ex.Message; e.Cancel = true; }
         };
-        if (await dialogs.Show(dialog, preferredWidth: 720) != ContentDialogResult.Primary || accepted is null) return;
+        if (await dialogs.Show(dialog) != ContentDialogResult.Primary || accepted is null) return;
         await model.Save(old, accepted);
     }
     private async Task Recommend()
     {
         using var cancellation = new CancellationTokenSource();
         var label = new TextBlock { Text = "正在检测已安装游戏…", TextWrapping = TextWrapping.Wrap };
-        var list = new ListView
-        {
-            SelectionMode = ListViewSelectionMode.Multiple,
-            MaxHeight = 414,
-            ItemTemplate = (DataTemplate)Application.Current.Resources["DetectedTaskTemplate"],
-            HorizontalContentAlignment = HorizontalAlignment.Stretch
-        };
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 300, MinWidth = 420 };
         var panel = new StackPanel { Spacing = 12 }; panel.Children.Add(label); panel.Children.Add(list);
         var dialog = new ContentDialog { Title = "推荐添加进程监测", Content = panel, PrimaryButtonText = "添加所选", CloseButtonText = "取消", IsPrimaryButtonEnabled = false };
-        list.SelectionChanged += (_, _) =>
-        {
-            int count = list.SelectedItems.Count;
-            dialog.IsPrimaryButtonEnabled = count > 0;
-            dialog.PrimaryButtonText = count > 0 ? $"添加所选 ({count})" : "添加所选";
-        };
+        list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItems.Count > 0;
         async Task Detect()
         {
             try
@@ -246,16 +175,16 @@ public sealed class MonitorSettings : UserControl
                 foreach (var task in found.Where(t => !config.Games.Any(g => string.Equals(g.Path, t.Path, StringComparison.OrdinalIgnoreCase))))
                 {
                     var game = MonitorClient.RecommendedGame(task, client.RecommendedReset(task));
-                    list.Items.Add(game);
+                    list.Items.Add(new ListViewItem { Content = new TextBlock { Text = Recommendations.DisplayTitle(task.Name) + "，每日 " + game.ResetLabel + " 重置\n" + task.Path, TextWrapping = TextWrapping.Wrap }, Tag = game });
                 }
-                label.Text = list.Items.Count == 0 ? "没有找到尚未加入的推荐游戏。" : $"找到 {list.Items.Count} 款游戏。勾选后只加入监测清单，不会创建启动任务。";
+                label.Text = list.Items.Count == 0 ? "没有找到尚未加入的推荐游戏。" : "选择要加入监测的游戏；已移除的推荐也可以在这里重新添加。";
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { label.Text = ex.Message; }
         }
         var work = Detect();
         dialog.Closing += async (_, args) => { cancellation.Cancel(); var deferral = args.GetDeferral(); try { await work; } finally { deferral.Complete(); } };
-        if (await dialogs.Show(dialog, preferredWidth: 820) != ContentDialogResult.Primary) return;
-        await model.Add(list.SelectedItems.Cast<MonitorGame>());
+        if (await dialogs.Show(dialog) != ContentDialogResult.Primary) return;
+        await model.Add(list.SelectedItems.Cast<ListViewItem>().Select(i => (MonitorGame)i.Tag));
     }
 }

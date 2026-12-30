@@ -6,7 +6,7 @@ namespace AstralStation.Launch;
 
 internal sealed class LaunchViewModel(LaunchSession session,
     Func<string, string, Task<bool>> confirm,
-    Func<LaunchTask, bool, bool, Task<IReadOnlyList<LaunchTask>?>> editTask)
+    Func<LaunchTask, bool, bool, Task<IReadOnlyList<LaunchTask>?>> editTask, bool compact = false)
 {
     public ObservableCollection<TaskRow> Library { get; } = [];
     public List<TaskRow> Queue { get; private set; } = [];
@@ -14,7 +14,7 @@ internal sealed class LaunchViewModel(LaunchSession session,
 
     public void Reload()
     {
-        Queue = session.Store.Tasks.Select((t, i) => new TaskRow(t, i + 1)).ToList();
+        Queue = session.Store.Tasks.Select((t, i) => new TaskRow(t, i + 1, compact)).ToList();
         Library.Clear();
         foreach (var row in Queue) Library.Add(row);
     }
@@ -30,7 +30,7 @@ internal sealed class LaunchViewModel(LaunchSession session,
         var now = DateTime.Now;
         foreach (var row in Queue)
         {
-            row.Status = session.Scheduler.Status(row.Task);
+            row.Status = session.Scheduler.Status(row.Task, compact);
             row.Completion = $"今日{(session.Store.Done(row.Task, now) ? "已" : "未")}完成（{row.ResetLabel}重置）";
         }
     }
@@ -71,16 +71,16 @@ internal sealed class LaunchViewModel(LaunchSession session,
         if (action == "clear") { session.Execute(() => session.Scheduler.Clear(task)); return; }
         var tasks = new List<LaunchTask>(session.Store.Tasks); int index = tasks.FindIndex(t => t.Id == id);
         if (action == "delete") tasks.RemoveAt(index);
-        else if (action == "duplicate") { var copy = task.Clone(); copy.Id = Guid.NewGuid().ToString(); copy.Name += " · 副本"; tasks.Insert(index + 1, copy); }
+        else if (action == "duplicate") { var copy = task.Clone(); copy.Id = Guid.NewGuid().ToString(); copy.Name += compact ? "（副本）" : " · 副本"; tasks.Insert(index + 1, copy); }
         else if (action is "up" or "down") { int target = index + (action == "up" ? -1 : 1); if (target < 0 || target >= tasks.Count) return; (tasks[index], tasks[target]) = (tasks[target], tasks[index]); }
         session.SaveTasks(tasks);
     }
 }
 
-public sealed class TaskRow(LaunchTask task, int order) : ObservableObject
+public sealed class TaskRow(LaunchTask task, int order, bool compact = false) : ObservableObject
 {
     public LaunchTask Task => task;
-    public string Name => task.Name;
+    public string Name => compact ? Recommendations.DisplayTitle(task.Name) : task.Name;
     public string Id => task.Id;
     public string Path => task.Path;
     public int Order => order;

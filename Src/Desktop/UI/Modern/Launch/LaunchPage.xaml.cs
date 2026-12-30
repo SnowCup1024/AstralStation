@@ -23,11 +23,19 @@ public sealed partial class LaunchPage : UserControl
     public LaunchPage(LaunchSession session, Dialogs dialogs)
     {
         this.session = session; this.dialogs = dialogs;
-        Model = new(session, dialogs.Confirm, (task, options, adding) => TaskEditor.Edit(task, dialogs, session, options, adding));
+        Model = new(session, dialogs.Confirm, (task, options, adding) => TaskEditor.Edit(task, dialogs, session, options, adding), compact: true);
         InitializeComponent();
+        RingLabel.Foreground = RingValue.Foreground = RingTask.Foreground = Progress.ProgressBrush;
         LibraryList.ItemsSource = Model.Library;
         QueueList.PointerPressed += ClearEmptySelection; LibraryList.PointerPressed += ClearEmptySelection;
-        Loaded += (_, _) => { session.Changed += Refresh; session.TasksChanged += Reload; Reload(); };
+        Loaded += (_, _) =>
+        {
+            session.Changed += Refresh;
+            session.TasksChanged += Reload;
+            // SaveTasks replaces the task objects. Keep the existing rows when returning to an unchanged list.
+            if (Model.Queue.Select(row => row.Task).SequenceEqual(session.Store.Tasks)) Refresh();
+            else Reload();
+        };
         Unloaded += (_, _) => { session.Changed -= Refresh; session.TasksChanged -= Reload; };
         ready = true; Reload();
     }
@@ -45,32 +53,33 @@ public sealed partial class LaunchPage : UserControl
         if (!ready || !IsLoaded) return;
         Model.UpdateRows();
         var (total, done) = Model.Progress;
-        Summary.Text = $"今日已完成  {done} / {total}"; Progress.SetProgress(total == 0 ? 0 : (double)done / total);
+        Summary.Text = $"{done} / {total}  今日已完成"; Progress.SetProgress(total == 0 ? 0 : (double)done / total);
         var display = session.Scheduler.QueueDisplay;
-        RingLabel.Text = display.Label; RingValue.Text = display.Value; RingTask.Text = display.Name;
-        RingTask.Visibility = display.Name.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ToolTipService.SetToolTip(RingTask, display.Name);
-        PauseButton.IsEnabled = total > 0 && !Model.Blocked;
+        RingLabel.Text = display.Label; RingValue.Text = display.Value; RingTask.Text = Recommendations.DisplayTitle(display.Name);
         PauseButton.Content = session.Scheduler.UserPaused ? "恢复自动队列" : "暂停自动队列";
-        QueueList.Visibility = LibraryList.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;
-        EmptyLibrary.Visibility = EmptyQueue.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyQueue.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         ErrorBar.Message = Model.Message;
         ErrorBar.Severity = !Model.Blocked ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
         ErrorBar.IsOpen = ErrorBar.Message.Length > 0;
-        RunButton.IsEnabled = MarkButton.IsEnabled = ClearButton.IsEnabled = QueueList.SelectedItem is not null && !Model.Blocked;
-        ResetButton.IsEnabled = total > 0 && !Model.Blocked;
+        RunButton.IsEnabled = QueueList.SelectedItem is not null && !Model.Blocked;
         bool selectedDone = QueueList.SelectedItem is TaskRow selected && Model.IsDone(selected);
-        RunButton.Content = selectedDone ? "重试任务" : "启动任务";
+        RunButton.Content = selectedDone ? "重试此任务" : "启动此任务";
         MarkButton.Visibility = selectedDone ? Visibility.Collapsed : Visibility.Visible;
         ClearButton.Visibility = selectedDone ? Visibility.Visible : Visibility.Collapsed;
-        EditButton.IsEnabled = OptionsButton.IsEnabled = MoreButton.IsEnabled = LibraryList.SelectedIndex >= 0;
-        UpButton.IsEnabled = LibraryList.SelectedIndex > 0;
-        DownButton.IsEnabled = LibraryList.SelectedIndex >= 0 && LibraryList.SelectedIndex < Model.Library.Count - 1;
-        UpdateLibraryHeader();
+        QueueActions.Visibility = QueueList.SelectedItem is TaskRow ? Visibility.Visible : Visibility.Collapsed;
+        LibraryActions.Visibility = LibraryList.SelectedItem is TaskRow ? Visibility.Visible : Visibility.Collapsed;
     }
-    public static Brush StateBrush(string status) => (Brush)Application.Current.Resources[
-        status.Length == 0 ? "SystemFillColorSuccessBrush" : "TextFillColorPrimaryBrush"];
-
+    private void QueueSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Lists have their own viewport; selecting a task cannot scroll the summary out of view.
+        double columnWidth = e.NewSize.Width < 700 ? 204 : 252;
+        double diameter = Math.Clamp(Math.Min(e.NewSize.Height - 100, columnWidth - 16), 144, 200);
+        RingViewport.Width = RingViewport.Height = diameter;
+        RingPanel.Spacing = e.NewSize.Height < 320 ? 8 : 16;
+        QueueLayout.ColumnDefinitions[0].Width = new GridLength(columnWidth);
+        QueueLayout.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+        QueueLayout.RowDefinitions[1].Height = new GridLength(0);
+    }
     private void TabChanged(object sender, SelectionChangedEventArgs e) { if (!ready || !ReferenceEquals(e.OriginalSource, Tabs)) return; session.SetManaging(Tabs.SelectedIndex == 1); }
     private void SelectionChanged(object sender, SelectionChangedEventArgs e) => Refresh();
     private static void ClearEmptySelection(object sender, PointerRoutedEventArgs e)
@@ -86,13 +95,8 @@ public sealed partial class LaunchPage : UserControl
         try { await action(); } catch (Exception ex) { await dialogs.Error(ex.Message); } finally { commandBusy = false; session.Notify(); }
     }
     private LaunchTask? Selected => ((Tabs.SelectedIndex == 1 ? LibraryList.SelectedItem : QueueList.SelectedItem) as TaskRow)?.Task;
-    private bool CanPerform(string action) => !Model.Blocked || action is not ("run" or "mark" or "clear" or "skip");
-
     private Task Perform(string id, string action)
     {
-        if (!CanPerform(action)) return Task.CompletedTask;
-        if (IsLibrary && ((action == "up" && !UpButton.IsEnabled) || (action == "down" && !DownButton.IsEnabled)))
-            return Task.CompletedTask;
         if (action is not ("copy" or "folder")) return Model.Action(id, action);
         var row = Model.Queue.FirstOrDefault(item => item.Id == id);
         if (row is not null)
@@ -110,22 +114,8 @@ public sealed partial class LaunchPage : UserControl
     private async void MarkSelected(object sender, RoutedEventArgs e) => await SelectedAction("mark");
     private async void EditSelected(object sender, RoutedEventArgs e) => await SelectedAction("edit");
     private async void OptionsSelected(object sender, RoutedEventArgs e) => await SelectedAction("options");
-    private void MoreActions(object sender, RoutedEventArgs args) => ShowMenu((FrameworkElement)sender, Selected);
-    private bool CompactLibrary => LibraryList.ActualWidth < 636;
-    private void LibrarySizeChanged(object sender, SizeChangedEventArgs args) => UpdateLibraryHeader();
-    private void UpdateLibraryHeader() =>
-        LibraryHead.Visibility = CompactLibrary || Model.Library.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-
-    private void LibraryRowSize(object sender, SizeChangedEventArgs args)
-    {
-        var row = (Grid)sender;
-        bool compact = CompactLibrary;
-        if (row.FindName("CompactDetail") is TextBlock detail && row.FindName("Timing") is TextBlock timing)
-        {
-            detail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
-            timing.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        }
-    }
+    private async void DuplicateSelected(object sender, RoutedEventArgs e) => await SelectedAction("duplicate");
+    private async void DeleteSelected(object sender, RoutedEventArgs e) => await SelectedAction("delete");
     private async void MoveUp(object sender, RoutedEventArgs e) => await SelectedAction("up");
     private async void MoveDown(object sender, RoutedEventArgs e) => await SelectedAction("down");
     private async void DoubleRun(object sender, DoubleTappedRoutedEventArgs e) => await SelectedAction("run");
@@ -149,12 +139,9 @@ public sealed partial class LaunchPage : UserControl
     {
         if (task is null) return; string id = task.Id; var menu = new MenuFlyout(); IDisposable? scope = null;
         bool done = session.Store.Done(task, DateTime.Now);
-        foreach (var (label, action) in new[] { (done ? "重试" : "启动", "run"), ("编辑", "edit"), ("启动选项", "options"), ("复制任务", "duplicate"), done ? ("重置进度", "clear") : ("标记完成", "mark"), ("跳过本周期", "skip"), ("打开所在目录", "folder"), ("复制路径", "copy"), ("删除", "delete") })
+        foreach (var (label, action) in new[] { (done ? "重试" : "启动", "run"), ("编辑", "edit"), ("启动选项", "options"), ("复制任务", "duplicate"), done ? ("重置此任务进度", "clear") : ("标注此任务为完成", "mark"), ("跳过本周期", "skip"), ("打开所在目录", "folder"), ("复制路径", "copy"), ("删除", "delete") })
         {
-            if (action is "edit" or "mark" or "folder" or "delete") menu.Items.Add(new MenuFlyoutSeparator());
-            var item = new MenuFlyoutItem { Text = label, IsEnabled = CanPerform(action) };
-            item.Click += (_, _) => { menu.Hide(); DispatcherQueue.TryEnqueue(async () => await Guard(() => Perform(id, action))); };
-            menu.Items.Add(item);
+            var item = new MenuFlyoutItem { Text = label }; item.Click += (_, _) => { menu.Hide(); DispatcherQueue.TryEnqueue(async () => await Guard(() => Perform(id, action))); }; menu.Items.Add(item);
         }
         menu.Opened += (_, _) => scope = session.Interaction(); menu.Closed += (_, _) => scope?.Dispose(); menu.ShowAt(target);
     }

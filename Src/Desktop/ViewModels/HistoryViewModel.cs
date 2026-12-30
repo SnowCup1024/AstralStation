@@ -41,19 +41,21 @@ internal sealed class HistoryViewModel(LaunchStore store)
     }
 }
 
-public sealed class HistoryText(LaunchRecord record)
+public sealed class HistoryText(LaunchRecord record, string separator = " · ")
 {
     public string Name => record.Name;
     public string Path => record.Path;
-    public string CalendarTime => TimeText + (record.EndTime.Length == 0 && record.Note.EndsWith("运行中", StringComparison.Ordinal) ? " · 运行中" : "");
+    public string CalendarTime => TimeText + (record.EndTime.Length == 0 && record.Note.EndsWith("运行中", StringComparison.Ordinal) ? separator + "运行中" : "");
     public static string Total(TimeSpan? duration, bool incomplete) =>
         duration.HasValue ? (incomplete ? "至少 " : "") + FormatDuration(duration.Value) : "时长未知";
     public string DurationText => record.ObservedDuration is TimeSpan time ? FormatDuration(time) : "";
     public string Range => Format(record.Time) + (string.IsNullOrEmpty(record.EndTime) ? "" : " — " + Format(record.EndTime));
     public string TimeText => Range + (record.ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "");
     public string Summary => TimeText
-        + (record.ObservedDuration is TimeSpan duration ? (record.EndTime.Length == 0 ? " · 已记录 " : " · 共 ") + FormatDuration(duration) : "");
-    public string CopyText => $"{record.Name}\n{record.Path}\n{record.Date}\n{Summary}\n{record.Source}" + (record.Note.Length == 0 ? "" : "\n" + record.Note);
+        + (record.ObservedDuration is TimeSpan duration ? (record.EndTime.Length == 0 ? separator + "已记录 " : separator + "共 ") + FormatDuration(duration) : "");
+    public string Source => record.Source.Replace(" · ", separator);
+    public string Note => record.Note.Replace(" · ", separator);
+    public string CopyText => $"{record.Name}\n{record.Path}\n{record.Date}\n{Summary}\n{Source}" + (Note.Length == 0 ? "" : "\n" + Note);
     private string Format(string stamp)
     {
         var date = DateTime.ParseExact(stamp, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);

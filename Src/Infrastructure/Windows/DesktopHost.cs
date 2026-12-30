@@ -72,6 +72,12 @@ public sealed class DesktopHost : IDisposable
         }, 0);
         return waiting;
     }
+    public void SetTrayTitle(string title)
+    {
+        if (data.Tip == title) return;
+        data.Tip = title;
+        if (tray) Shell_NotifyIconW(1, ref data);
+    }
     public void SetTray(bool enabled)
     {
         if (tray == enabled) return;

@@ -229,12 +229,16 @@ public sealed class Scheduler(ILaunchState store, ILaunchProcesses processes)
             return (paused ? "已暂停" : "下一项", upcoming is null ? "暂无待办" : $"{upcoming.DelaySeconds} 秒", upcoming?.Name ?? "");
         }
     }
-    public string Status(LaunchTask task)
+    public string Status(LaunchTask task, bool compact = false)
     {
         bool done = store.Done(task, DateTime.Now); var run = manual.GetValueOrDefault(task.Id) ?? (active?.Task.Id == task.Id && !delay ? active : null);
         if (run is not null) return run.Running ? "运行中" : "等待进程";
         if (done) return "";
-        if (active?.Task.Id == task.Id && delay) return paused ? $"已暂停 · 剩余 {Math.Max(0, Math.Ceiling(active.Deadline - pausedAt))} 秒" : $"{Math.Max(0, Math.Ceiling(active.Deadline - Clock))} 秒后启动";
-        return attempted.GetValueOrDefault(task.Id) == task.Cycle(DateTime.Now) ? "本周期已跳过 · 可重试" : "尚未启动";
+        if (active?.Task.Id == task.Id && delay)
+        {
+            if (paused && compact) return "已暂停";
+            return paused ? $"已暂停 · 剩余 {Math.Max(0, Math.Ceiling(active.Deadline - pausedAt))} 秒" : $"{Math.Max(0, Math.Ceiling(active.Deadline - Clock))} 秒后启动";
+        }
+        return attempted.GetValueOrDefault(task.Id) == task.Cycle(DateTime.Now) ? (compact ? "本周期已跳过，可重试" : "本周期已跳过 · 可重试") : "尚未启动";
     }
 }

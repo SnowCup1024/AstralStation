@@ -15,7 +15,7 @@ public sealed partial class Shell : UserControl, IWindowSurface
     private LaunchPage? launchPage;
 
     internal Shell(LaunchSession session, Dialogs dialogs, MonitorClient monitor, SteamWorkspace workspace,
-        SettingsViewModel settings, string? loginError, Action<int> applyTheme, Action switchUI, bool settingsOpen)
+        SettingsViewModel settings, string? loginError, Action<int> applyTheme, Action<InterfaceMode> switchUI, bool settingsOpen)
     {
         this.session = session;
         this.dialogs = dialogs;
@@ -53,13 +53,6 @@ public sealed partial class Shell : UserControl, IWindowSurface
         if (args.SelectedItem is not NavigationViewItem { Tag: string key } || !routes.TryGetValue(key, out var factory)) return;
         if (!pages.TryGetValue(key, out var page)) pages[key] = page = factory();
         ResetPage(page);
-        // Constrain the viewport itself. Centering its child can offset the scroll extent.
-        PageHost.MaxWidth = key switch
-        {
-            "settings" => 1080,
-            "about" => 1286,
-            _ => double.PositiveInfinity
-        };
         PageHost.Content = page;
         PageHost.ContentTransitions = new TransitionCollection { new EntranceThemeTransition() };
         if (session is not null) session.SetManaging(key == "launch" && launchPage?.IsLibrary == true);
@@ -76,7 +69,7 @@ public sealed partial class Shell : UserControl, IWindowSurface
     }
     private FrameworkElement Calendar()
     {
-        var panel = new Grid { Margin = (Thickness)Application.Current.Resources["PageInsets"], RowSpacing = 16 };
+        var panel = new Grid { Margin = new(16, 12, 16, 12), RowSpacing = 16 };
         panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
         panel.Children.Add(new TextBlock { Text = "运行日历", Style = (Style)Application.Current.Resources["PageTitleStyle"] });
         var history = new HistoryView(session, dialogs); panel.Children.Add(history); Grid.SetRow(history, 1);

@@ -7,22 +7,26 @@ public class StorageTests : TestDirectory
 {
     private string Legacy => Path.Combine(Root, "config.json");
 
-    [Fact]
-    public void InterfacePreferenceSurvivesOtherSettingsAndIsReversible()
+    [Theory]
+    [InlineData(null, InterfaceMode.Classic2)]
+    [InlineData(false, InterfaceMode.Classic2)]
+    [InlineData(true, InterfaceMode.Classic)]
+    public void InterfacePreferenceSurvivesOtherSettingsAndIsReversible(bool? legacy, InterfaceMode expected)
     {
-        MonitorData.Atomic(Path.Combine(Root, "settings.json"), new { Theme = "Dark" });
+        var json = new Dictionary<string, object> { ["Theme"] = "Dark" };
+        if (legacy.HasValue) json["ClassicInterface"] = legacy.Value;
+        MonitorData.Atomic(Path.Combine(Root, "settings.json"), json);
         var store = new LaunchStore(Root);
-        Assert.False(store.Settings.ClassicInterface);
-        var classic = store.Settings.Clone();
-        classic.ClassicInterface = true;
-        store.SaveSettings(classic);
-        var reopened = new LaunchStore(Root);
-        Assert.True(reopened.Settings.ClassicInterface);
-        Assert.Equal("Dark", reopened.Settings.Theme);
-        var modern = reopened.Settings.Clone();
-        modern.ClassicInterface = false;
-        reopened.SaveSettings(modern);
-        Assert.False(new LaunchStore(Root).Settings.ClassicInterface);
+        Assert.Equal(expected, store.Settings.Interface);
+        foreach (var mode in new[] { InterfaceMode.Modern, InterfaceMode.Classic, InterfaceMode.Classic2 })
+        {
+            var next = store.Settings.Clone();
+            next.Interface = mode;
+            store.SaveSettings(next);
+            store = new LaunchStore(Root);
+            Assert.Equal(mode, store.Settings.Interface);
+            Assert.Equal("Dark", store.Settings.Theme);
+        }
     }
 
     [Fact]

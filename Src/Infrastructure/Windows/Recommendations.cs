@@ -51,6 +51,8 @@ public static class Recommendations
     private static bool Helper(string name) => HelperNames
         .Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase));
 
+    public static string DisplayTitle(string name) => name == "原神 · 国际服" ? "原神（国际服）" : name;
+
     public static List<LaunchTask> Detect(CancellationToken token, bool monitoring = false, string? steamConfig = null)
     {
         var hints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

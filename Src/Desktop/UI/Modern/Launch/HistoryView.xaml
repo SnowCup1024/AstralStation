@@ -1,71 +1,30 @@
 <UserControl x:Class="AstralStation.Modern.HistoryView"
- xmlns:launch="using:AstralStation.Launch"
- xmlns:ui="using:AstralStation.Modern"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <UserControl.Resources>
-    <DataTemplate x:Key="RunEntry" x:DataType="launch:HistoryText">
-      <Border Style="{StaticResource SectionCard}" Padding="12" Margin="0,3">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-          <ui:GameIcon Path="{x:Bind Path}"/>
-          <StackPanel Grid.Column="1" Spacing="3">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="{StaticResource ItemTitleSize}" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
-              <TextBlock Grid.Column="1" Text="{x:Bind DurationText}" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-            </Grid>
-            <ui:PathLabel Text="{x:Bind Path}"/>
-            <TextBlock Text="{x:Bind CalendarTime}" TextWrapping="Wrap"/>
-          </StackPanel>
-        </Grid>
-      </Border>
-    </DataTemplate>
-  </UserControl.Resources>
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-    <TextBlock x:Name="notice" Visibility="Collapsed" FontSize="{StaticResource CaptionSize}" TextWrapping="Wrap"/>
+    <TextBlock x:Name="notice" Visibility="Collapsed" FontSize="13" TextWrapping="Wrap"/>
     <Grid x:Name="content" Grid.Row="1" ColumnSpacing="16" RowSpacing="16">
       <Grid.ColumnDefinitions><ColumnDefinition Width="308"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-      <Border x:Name="leftCard" VerticalAlignment="Top" Grid.RowSpan="2" Style="{StaticResource SectionCard}">
-        <Grid x:Name="monthPanel" ColumnDefinitions="*,0" RowDefinitions="Auto,*">
-          <StackPanel Spacing="6">
+      <Border x:Name="leftCard" Grid.RowSpan="2" Style="{StaticResource SectionCard}">
+        <ScrollViewer>
+          <StackPanel Spacing="14">
             <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <Button x:Name="today" Grid.Column="3" Style="{StaticResource IconAction}" AutomationProperties.Name="回到今天" ToolTipService.ToolTip="回到今天">
-                <FontIcon Glyph="&#xE787;" FontSize="16"/>
-              </Button>
-              <TextBlock x:Name="monthTitle" FontWeight="SemiBold" FontSize="{StaticResource ItemTitleSize}" VerticalAlignment="Center"/>
-              <Button Grid.Column="1" x:Name="previous" Style="{StaticResource IconAction}" AutomationProperties.Name="上一月" ToolTipService.ToolTip="上一月"><FontIcon Glyph="&#xE76B;" FontSize="14"/></Button>
-              <Button Grid.Column="2" x:Name="next" Style="{StaticResource IconAction}" AutomationProperties.Name="下一月" ToolTipService.ToolTip="下一月"><FontIcon Glyph="&#xE76C;" FontSize="14"/></Button>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="monthTitle" FontSize="17" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" x:Name="previous" AutomationProperties.Name="上一月" ToolTipService.ToolTip="上一月"><FontIcon Glyph="&#xE76B;" FontSize="14"/></Button>
+              <Button Grid.Column="2" x:Name="next" AutomationProperties.Name="下一月" ToolTipService.ToolTip="下一月"><FontIcon Glyph="&#xE76C;" FontSize="14"/></Button>
             </Grid>
-            <Viewbox x:Name="monthDays" MaxWidth="272">
-              <Grid x:Name="calendar" Width="272" ColumnSpacing="1" RowSpacing="1"/>
-            </Viewbox>
+            <Grid x:Name="calendar" ColumnSpacing="1" RowSpacing="1"/>
           </StackPanel>
-          <Grid x:Name="gameTotals" Grid.Row="1" Visibility="Collapsed" RowDefinitions="Auto,*" RowSpacing="6"
-                BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,8,0,0">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <TextBlock Text="当天游戏时长" FontWeight="SemiBold"/>
-                <TextBlock Grid.Column="1" x:Name="dayTotal" TextAlignment="Right" FontWeight="SemiBold"
-                           ToolTipService.ToolTip="按游戏累加已记录时长，同时运行的不同游戏分别计算。"/>
-              </Grid>
-              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,-14,0" Padding="0,0,14,0">
-                <StackPanel x:Name="totalRows" Spacing="6"/>
-              </ScrollViewer>
-          </Grid>
-        </Grid>
+        </ScrollViewer>
       </Border>
-      <Border x:Name="detailCard" Grid.Column="1" Grid.RowSpan="2" Padding="0,4,0,0">
-        <Grid RowSpacing="10">
+      <Border x:Name="detailCard" Grid.Column="1" Grid.RowSpan="2" Style="{StaticResource SectionCard}">
+        <Grid RowSpacing="14">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="6,0">
-           <TextBlock x:Name="dateTitle" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"/>
-           <Button x:Name="recordActions" Grid.Column="1" Style="{StaticResource IconAction}" IsEnabled="False"
-                   ToolTipService.ToolTip="选中记录后可复制记录、路径或打开所在目录" AutomationProperties.Name="记录操作">
-             <FontIcon Glyph="&#xE712;"/>
-           </Button>
-          </Grid>
-          <ListView x:Name="records" Grid.Row="1" Margin="0,0,-18,0" Padding="0,0,18,0" SelectionMode="Single" HorizontalContentAlignment="Stretch"/>
+          <TextBlock x:Name="dateTitle" FontSize="19" FontWeight="SemiBold"/>
+          <ListView x:Name="records" Grid.Row="1" SelectionMode="Single" HorizontalContentAlignment="Stretch"/>
           <TextBlock x:Name="empty" Grid.Row="1" MaxWidth="260" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </Grid>
       </Border>

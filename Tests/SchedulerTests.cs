@@ -134,6 +134,9 @@ public class SchedulerTests : TestDirectory, ILaunchProcesses
         store.SaveTasks([first]);
         queue.Tick(Empty);
         queue.SetPause(true, false);
+        Assert.StartsWith("已暂停 · 剩余 ", queue.Status(first));
+        Assert.Equal("已暂停", queue.Status(first, compact: true));
+        Assert.EndsWith("秒", queue.QueueDisplay.Value);
         double left = queue.Capture().Active!.Remaining;
         queue.Tick(Empty);
         Assert.Equal(left, queue.Capture().Active!.Remaining);

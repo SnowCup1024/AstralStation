@@ -43,9 +43,23 @@ public sealed class LaunchTask
     }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<InterfaceMode>))]
+public enum InterfaceMode { Classic2, Classic, Modern }
+
 public sealed class LaunchSettings
 {
-    public bool ClassicInterface { get; set; }
+    private InterfaceMode? selected;
+    private bool legacyClassic;
+    public InterfaceMode Interface
+    {
+        get => selected ?? (legacyClassic ? InterfaceMode.Classic : InterfaceMode.Classic2);
+        set => selected = Enum.IsDefined(value) ? value : null;
+    }
+
+    // Read the Beta 3 flag only when no explicit interface was saved.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ClassicInterface { get => null; set => legacyClassic = value == true; }
+
     public string Theme { get; set; } = "Default";
     public bool AutoClose { get; set; }
     public bool Tray { get; set; }

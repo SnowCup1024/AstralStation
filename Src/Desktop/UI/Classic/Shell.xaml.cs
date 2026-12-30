@@ -15,7 +15,7 @@ public sealed partial class Shell : UserControl, IWindowSurface
     private LaunchPage? launchPage;
 
     internal Shell(LaunchSession session, Dialogs dialogs, MonitorClient monitor, SteamWorkspace workspace,
-        SettingsViewModel settings, string? loginError, Action<int> applyTheme, Action switchUI, bool settingsOpen)
+        SettingsViewModel settings, string? loginError, Action<int> applyTheme, Action<InterfaceMode> switchUI, bool settingsOpen)
     {
         this.session = session;
         this.dialogs = dialogs;

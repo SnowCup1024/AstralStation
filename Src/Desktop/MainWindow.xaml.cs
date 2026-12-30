@@ -66,11 +66,11 @@ public sealed partial class MainWindow : Window
         workspace = new SteamWorkspace(dataRoot);
         settings = services.GetRequiredService<SettingsViewModel>();
         startupError = loginError;
-        try { LoadSurface(session.Store.Settings.ClassicInterface, false); }
-        catch (Exception ex) when (!session.Store.Settings.ClassicInterface)
+        try { LoadSurface(session.Store.Settings.Interface, false); }
+        catch (Exception ex) when (session.Store.Settings.Interface != InterfaceMode.Classic)
         {
-            LoadSurface(true, false);
-            session.Store.Warn("新版界面加载失败，已切换至旧版：" + ex.Message);
+            LoadSurface(InterfaceMode.Classic, false);
+            session.Store.Warn($"{session.Store.Settings.Interface} 加载失败，已切换至 Classic：" + ex.Message);
         }
         session.RunsChanged += events => { foreach (var item in events) { if (item.Started) { completionEligible = true; keepOpen = false; if (item.LaunchedHere) running[item.Serial] = new(item.Task); CancelCountdown(); } else running.Remove(item.Serial); } };
         session.Changed += UpdateLifecycle;
@@ -121,31 +121,36 @@ public sealed partial class MainWindow : Window
             finally { scanning = false; }
         };
     }
-    private void LoadSurface(bool useClassic, bool settingsOpen)
+    private void LoadSurface(InterfaceMode mode, bool settingsOpen)
     {
         var dictionaries = Application.Current.Resources.MergedDictionaries;
-        var next = new ResourceDictionary { Source = new Uri($"ms-appx:///UI/{(useClassic ? "Classic" : "Modern")}/Resources.xaml") };
+        var next = new ResourceDictionary { Source = new Uri($"ms-appx:///UI/{mode}/Resources.xaml") };
         var previous = styles;
         if (previous != null) dictionaries.Remove(previous);
         dictionaries.Add(next);
         void Theme(int value) => Root.RequestedTheme = (ElementTheme)value;
         try
         {
-            IWindowSurface candidate = useClassic
-                ? new Classic.Shell(session, dialogs, monitor, workspace, settings, startupError, Theme, SwitchInterface, settingsOpen)
-                : new Modern.Shell(session, dialogs, monitor, workspace, settings, startupError, Theme, SwitchInterface, settingsOpen);
+            IWindowSurface candidate = mode switch
+            {
+                InterfaceMode.Classic => new Classic.Shell(session, dialogs, monitor, workspace, settings, startupError, Theme, SwitchInterface, settingsOpen),
+                InterfaceMode.Classic2 => new Classic2.Shell(session, dialogs, monitor, workspace, settings, startupError, Theme, SwitchInterface, settingsOpen),
+                InterfaceMode.Modern => new Modern.Shell(session, dialogs, monitor, workspace, settings, startupError, Theme, SwitchInterface, settingsOpen),
+                _ => throw new ArgumentOutOfRangeException(nameof(mode))
+            };
             Root.Children.Clear();
             Root.Children.Add((UIElement)candidate);
             SetTitleBar(candidate.DragRegion);
             if (settingsOpen)
             {
                 var value = settings.Current.Clone();
-                value.ClassicInterface = useClassic;
+                value.Interface = mode;
                 session.Store.SaveSettings(value);
             }
             styles = next;
             surface = candidate;
-            classic = useClassic;
+            classic = mode != InterfaceMode.Classic2;
+            desktop.SetTrayTitle(mode == InterfaceMode.Modern ? "星间驿站（启动管理）" : "星间驿站 · 启动管理");
             dialogs.Classic = classic;
         }
         catch
@@ -162,7 +167,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void SwitchInterface()
+    private void SwitchInterface(InterfaceMode mode)
     {
         if (switching || dialogs.Busy || completionDialog != null) return;
         if (scanning || session.Interacting || session.Scheduler.Launching)
@@ -171,7 +176,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         switching = true;
-        try { LoadSurface(!classic, true); }
+        try { LoadSurface(mode, true); }
         catch (Exception ex) { settings.Error = "切换界面失败：" + ex.Message; }
         finally { switching = false; }
     }

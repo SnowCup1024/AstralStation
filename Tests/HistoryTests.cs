@@ -21,6 +21,15 @@ public class HistoryTests : TestDirectory
         record.EndTime = "";
         record.Note += " · 运行中";
         Assert.Equal("12:00:00 · 运行中", text.CalendarTime);
+        record.Source = "进程监测 · 今日队列";
+        record.Name = "A · B";
+        var modern = new HistoryText(record, "，");
+        Assert.Equal("12:00:00，运行中", modern.CalendarTime);
+        Assert.Contains("已记录 22 分钟", modern.Summary);
+        Assert.Contains("进程监测，今日队列", modern.CopyText);
+        Assert.Contains("已合并 2 段记录，运行中", modern.CopyText);
+        Assert.StartsWith("A · B", modern.CopyText);
+        Assert.Contains(record.Source, text.CopyText);
         Assert.Equal("1 小时 25 分钟", HistoryText.Total(TimeSpan.FromMinutes(85), false));
         Assert.Equal("至少 22 分钟", HistoryText.Total(TimeSpan.FromMinutes(22), true));
         Assert.Equal("时长未知", HistoryText.Total(null, true));

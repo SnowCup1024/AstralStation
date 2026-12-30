@@ -25,7 +25,7 @@ public sealed class GameIcon : Grid
     public GameIcon()
     {
         Width = Height = 52;
-        CornerRadius = (CornerRadius)Application.Current.Resources["ModernRadius"];
+        CornerRadius = new CornerRadius(8);
         Background = brush;
         Children.Add(fallback);
         VerticalAlignment = VerticalAlignment.Center;
@@ -38,12 +38,6 @@ public sealed class GameIcon : Grid
     private static void PathChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var icon = (GameIcon)sender;
-        icon.fallback.Glyph = System.IO.Path.GetExtension(icon.Path)?.ToLowerInvariant() switch
-        {
-            ".ps1" or ".cmd" or ".bat" => "\uE756",
-            ".lnk" => "\uE71B",
-            _ => "\uE7C3"
-        };
         icon.generation++;
         icon.retry.Stop(); icon.retrySeconds = 5;
         icon.brush.ImageSource = null;
@@ -131,6 +125,6 @@ internal static class GameIconLoader
             await image.SetSourceAsync(stream);
             return image;
         }
-        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"图标加载失败：{path} · {ex.Message}"); return null; }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"图标加载失败：{path}，{ex.Message}"); return null; }
     }
 }
