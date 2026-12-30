@@ -17,6 +17,7 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
         if (Busy) return ContentDialogResult.None;
         Busy = true; using var scope = session.Interaction();
         dialog.XamlRoot = root.XamlRoot; dialog.RequestedTheme = root.ActualTheme;
+        if (!Classic) dialog.CornerRadius = (CornerRadius)Application.Current.Resources["ModernRadius"];
         void Fit()
         {
             dialog.MaxWidth = root.ActualWidth * .9;
@@ -28,14 +29,7 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
                 if (preferredWidth.HasValue) dialog.Resources["ContentDialogMinWidth"] = width;
                 dialog.Resources["ContentDialogMaxWidth"] = width;
                 dialog.Resources["ContentDialogMaxHeight"] = height;
-                FrameworkElement? Find(DependencyObject node)
-                {
-                    if (node is FrameworkElement { Name: "BackgroundElement" } background) return background;
-                    for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-                        if (Find(VisualTreeHelper.GetChild(node, i)) is { } match) return match;
-                    return null;
-                }
-                if (Find(dialog) is { } panel)
+                if (FindPart(dialog, "BackgroundElement") is { } panel)
                 {
                     if (preferredWidth.HasValue) panel.MinWidth = width;
                     panel.MaxWidth = panel.Width = width;
@@ -50,13 +44,45 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
             if (dialog.Content is ScrollViewer form) form.MaxHeight = Math.Max(120, root.ActualHeight - 200);
         }
         void Resized(object sender, SizeChangedEventArgs args) => Fit();
-        void Opened(ContentDialog sender, ContentDialogOpenedEventArgs args) => Fit();
+        void Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+        {
+            Fit();
+            StyleCommands(sender);
+        }
+        void Loaded(object sender, RoutedEventArgs args) => StyleCommands(dialog);
+        void StyleCommands(ContentDialog sender)
+        {
+            if (Classic) return;
+            // WinUI shares the body padding with the command bar. Compact only the latter.
+            if (FindPart(sender, "CommandSpace") is not Grid bar) return;
+            bar.Padding = new Thickness(24, 12, 24, 12);
+            bool single = string.IsNullOrEmpty(sender.PrimaryButtonText) && string.IsNullOrEmpty(sender.SecondaryButtonText);
+            foreach (var button in bar.Children.OfType<Button>())
+            {
+                button.MinHeight = 40;
+                button.CornerRadius = (CornerRadius)Application.Current.Resources["ModernRadius"];
+                if (single && button.Name == "CloseButton")
+                {
+                    button.HorizontalAlignment = HorizontalAlignment.Right;
+                    button.MinWidth = 104;
+                }
+            }
+        }
+        dialog.Loaded += Loaded;
         dialog.Opened += Opened;
         root.SizeChanged += Resized;
         Fit();
         try { return await dialog.ShowAsync(); }
-        finally { dialog.Opened -= Opened; root.SizeChanged -= Resized; Busy = false; }
+        finally { dialog.Loaded -= Loaded; dialog.Opened -= Opened; root.SizeChanged -= Resized; Busy = false; }
     }
+    private static FrameworkElement? FindPart(DependencyObject parent, string name)
+    {
+        if (parent is FrameworkElement element && element.Name == name) return element;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (FindPart(VisualTreeHelper.GetChild(parent, i), name) is { } found) return found;
+        return null;
+    }
+
     private FrameworkElement Message(string message)
     {
         var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 };

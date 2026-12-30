@@ -31,11 +31,12 @@ public sealed partial class SteamLaunchPage : UserControl
     private readonly Expander[] sections;
     private readonly List<(Button Button, string Action)> guarded = [];
     private static TextBox ReadOnly() => new() { IsReadOnly = true, MinWidth = 80 };
-    private static PathLabel PathDisplay() => new() { MinWidth = 0, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+    private static PathLabel PathDisplay() => new() { MinWidth = 0, FontSize = (double)Application.Current.Resources["ControlContentThemeFontSize"], VerticalAlignment = VerticalAlignment.Center };
     private SteamLaunchViewModel model = null!;
     internal SteamLaunchPage(Dialogs dialogs, MonitorClient monitor, SteamWorkspace workspace)
     {
         InitializeComponent();
+        games.Resources["GridViewItemCornerRadius"] = tileFrame.CornerRadius;
         sections = [pathsSection, exeSection, manifestSection, optionsSection];
         foreach (var section in sections)
         {
@@ -125,7 +126,7 @@ public sealed partial class SteamLaunchPage : UserControl
         libraries.Items.Clear(); libraryLabels.Clear();
         foreach (string path in service.Libraries)
         {
-            var label = new PathLabel { Text = path, FontSize = 15, Width = Math.Max(80, libraries.ActualWidth - 64) };
+            var label = new PathLabel { Text = path, FontSize = (double)Application.Current.Resources["ControlContentThemeFontSize"], Width = Math.Max(80, libraries.ActualWidth - 64) };
             libraryLabels.Add(label); libraries.Items.Add(new ComboBoxItem { Tag = path, Content = label });
         }
         libraries.SelectedItem = libraries.Items.Cast<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == service.Config.Library);
@@ -305,11 +306,11 @@ public sealed partial class SteamLaunchPage : UserControl
         var snapshot = service.Snapshot();
         bool configured = await Task.Run(snapshot.Configured);
         var toggle = new ToggleSwitch { Header = "终末地 Steam 时长联动", OffContent = "关闭", OnContent = "开启", IsOn = config.SteamLinkEnabled, IsEnabled = config.SteamLinkEnabled || configured };
-        var state = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
-        var body = new StackPanel { Spacing = 16, MaxWidth = 520 };
+        var state = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SupportingText"] };
+        var body = new StackPanel { Spacing = 10, MaxWidth = 520 };
         body.Children.Add(toggle);
         body.Children.Add(new TextBlock { Text = "联动会开启后台监测。从其他入口进入游戏时，只接管 Steam 计时。", TextWrapping = TextWrapping.Wrap });
-        body.Children.Add(new TextBlock { Text = "从 Steam 启动后等待 60 秒。超时会停止计时并保留启动器，进入游戏后可重新接管。", TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+        body.Children.Add(new TextBlock { Text = "从 Steam 启动后等待 60 秒。超时会停止计时并保留启动器，进入游戏后可重新接管。", TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SupportingText"] });
         body.Children.Add(state);
         bool changing = false, checking = false, closed = false;
         async Task ReadState()
@@ -471,7 +472,7 @@ public sealed partial class SteamLaunchPage : UserControl
         Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true }); return Task.CompletedTask;
     }
     private static TextBlock CodeText(string text) => new() { Text = text, IsTextSelectionEnabled = true,
-        TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 14, LineHeight = 21, Margin = new Thickness(10, 3, 10, 3) };
+        TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = (double)Application.Current.Resources["CaptionSize"], LineHeight = 21, Margin = new Thickness(10, 3, 10, 3) };
     private async Task ViewAcf()
     {
         if (!File.Exists(service.AcfPath)) throw new InvalidOperationException("当前文件不存在，请先应用 ACF。");
@@ -513,7 +514,7 @@ public sealed partial class SteamLaunchPage : UserControl
                 Cell(0, line.Before, line.Changed); Cell(1, line.After, line.Changed); row++;
             }
             file.Children.Add(lines);
-            content.Children.Add(new Border { Child = file, BorderBrush = stroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(0, 0, 0, 10) });
+            content.Children.Add(new Border { Child = file, BorderBrush = stroke, BorderThickness = new Thickness(1), CornerRadius = (CornerRadius)Application.Current.Resources["ModernRadius"], Padding = new Thickness(0, 0, 0, 10) });
         }
         return content;
     }

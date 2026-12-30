@@ -32,10 +32,21 @@ public sealed partial class HistoryView : UserControl
         previous.Click += (_, _) => MoveMonth(-1);
         next.Click += (_, _) => MoveMonth(1);
         for (int i = 0; i < 7; i++) calendar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        SizeChanged += (_, _) =>
+        content.SizeChanged += (_, _) =>
         {
-            bool wide = ActualWidth >= 660;
-            leftCard.MaxHeight = wide ? double.PositiveInfinity : Math.Max(98, ActualHeight * .48);
+            bool wide = content.ActualWidth >= 660;
+            // Keep the six-week grid and totals header outside the scrolling game list.
+            double height = wide ? content.ActualHeight : content.ActualHeight * .61;
+            leftCard.MaxHeight = height;
+            monthDays.MaxHeight = Math.Max(100, height - (wide ? 182 : 82));
+            monthPanel.ColumnDefinitions[1].Width = wide ? new(0) : new(1, GridUnitType.Star);
+            monthPanel.ColumnSpacing = wide ? 0 : 12;
+            Grid.SetColumn(gameTotals, wide ? 0 : 1);
+            Grid.SetRow(gameTotals, wide ? 1 : 0);
+            gameTotals.BorderThickness = wide ? new(0, 1, 0, 0) : new(1, 0, 0, 0);
+            gameTotals.Margin = wide ? new(0, 8, 0, 0) : new(0);
+            gameTotals.Padding = wide ? new(0, 8, 0, 0) : new(12, 0, 0, 0);
+            gameTotals.MaxHeight = Math.Max(0, height - 36);
             Grid.SetRowSpan(leftCard, wide ? 2 : 1);
             content.ColumnDefinitions[0].Width = wide ? new(308) : new(1, GridUnitType.Star);
             content.ColumnDefinitions[1].Width = wide ? new(1, GridUnitType.Star) : new(0);

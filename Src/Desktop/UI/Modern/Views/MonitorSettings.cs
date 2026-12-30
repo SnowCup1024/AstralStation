@@ -12,9 +12,9 @@ public sealed class MonitorSettings : UserControl
     private readonly MonitorSettingsViewModel model;
     private readonly Dialogs dialogs;
     private readonly MonitorClient client;
-    private readonly Expander inventory = new() { IsExpanded = true, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly Expander inventory = new() { IsExpanded = true, Padding = new(16, 0, 16, 0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel games = new();
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 14, IsTextSelectionEnabled = true };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = (double)Application.Current.Resources["CaptionSize"], IsTextSelectionEnabled = true };
     private readonly ToggleSwitch enabled = new() { OffContent = "按需", OnContent = "持续", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right };
     private bool busy, syncing;
     private DateTime displayedConfig;
@@ -85,7 +85,7 @@ public sealed class MonitorSettings : UserControl
             displayedConfig = model.LastWrite;
             var config = client.ReadConfig(); enabled.IsOn = config.Enabled; games.Children.Clear();
             inventory.Header = $"监测清单 · {config.Games.Count}";
-            if (config.Games.Count == 0) games.Children.Add(new TextBlock { Text = "尚未添加监测对象。可使用推荐添加或手动添加。", TextWrapping = TextWrapping.Wrap });
+            if (config.Games.Count == 0) games.Children.Add(new TextBlock { Margin = new(0, 8, 0, 8), Text = "尚未添加监测对象。可使用推荐添加或手动添加。", TextWrapping = TextWrapping.Wrap });
             foreach (var game in config.Games)
             {
                 if (games.Children.Count > 0) games.Children.Add(new Border { Style = (Style)Application.Current.Resources["RowDivider"] });
@@ -98,13 +98,13 @@ public sealed class MonitorSettings : UserControl
     }
     private Grid GameRow(MonitorGame game)
     {
-        var row = new Grid { ColumnSpacing = 12, Padding = new(0, 12, 0, 12) };
+        var row = new Grid { ColumnSpacing = 12, Padding = new(0, 8, 0, 8) };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new());
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.Children.Add(new GameIcon { Path = game.Path });
         var text = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = game.Name, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = game.Name, FontSize = (double)Application.Current.Resources["ItemTitleSize"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         text.Children.Add(new PathLabel { Text = game.Path.Length > 0 ? game.Path : "进程运行后自动识别 EXE 路径" });
         text.Children.Add(new TextBlock
         {

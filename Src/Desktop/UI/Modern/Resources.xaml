@@ -2,36 +2,62 @@
     xmlns:ui="using:AstralStation.Modern"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <x:Double x:Key="ControlContentThemeFontSize">15</x:Double>
+    <x:Double x:Key="CaptionSize">14</x:Double>
+    <x:Double x:Key="ItemTitleSize">16</x:Double>
+    <x:Double x:Key="SectionSize">18</x:Double>
+    <CornerRadius x:Key="ModernRadius">10</CornerRadius>
+    <StaticResource x:Key="ControlCornerRadius" ResourceKey="ModernRadius"/>
+    <StaticResource x:Key="ListViewItemCornerRadius" ResourceKey="ModernRadius"/>
+    <StaticResource x:Key="OverlayCornerRadius" ResourceKey="ModernRadius"/>
+    <Style TargetType="Expander">
+        <Setter Property="CornerRadius" Value="{StaticResource ModernRadius}"/>
+        <Setter Property="Padding" Value="16,12"/>
+        <Setter Property="FontSize" Value="{StaticResource ControlContentThemeFontSize}"/>
+    </Style>
     <Style TargetType="TextBlock">
-        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontSize" Value="{StaticResource ControlContentThemeFontSize}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style TargetType="TextBox">
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ModernRadius}" />
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style TargetType="ComboBox">
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ModernRadius}" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="MinHeight" Value="36" />
     </Style>
-    <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,9"/></Style>
+    <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource ModernRadius}"/>
+        <Setter Property="FontSize" Value="{StaticResource ControlContentThemeFontSize}"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Padding" Value="14,8"/>
+    </Style>
+    <Style TargetType="Button" BasedOn="{StaticResource ActionButton}"/>
+    <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource ModernRadius}"/>
+        <Setter Property="FontSize" Value="{StaticResource ControlContentThemeFontSize}"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Padding" Value="14,8"/>
+    </Style>
     <Thickness x:Key="PageInsets">20,16,20,20</Thickness>
     <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
         <Setter Property="FontSize" Value="24"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="SectionTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
-        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="FontSize" Value="{StaticResource SectionSize}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="SupportingText" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="IconAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource ModernRadius}"/>
         <Setter Property="Width" Value="40"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="Padding" Value="0"/>
@@ -40,7 +66,7 @@
         <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="14"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ModernRadius}"/>
         <Setter Property="Padding" Value="16"/>
     </Style>
     <Style x:Key="RowDivider" TargetType="Border">
@@ -53,7 +79,7 @@
             <ui:GameIcon Path="{Binding Path}"/>
             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Name}" FontSize="{StaticResource ItemTitleSize}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Grid.Column="1" Style="{StaticResource SupportingText}" VerticalAlignment="Center">
                         <Run Text="每日 "/><Run Text="{Binding ResetLabel}"/><Run Text=" 重置"/>
                     </TextBlock>

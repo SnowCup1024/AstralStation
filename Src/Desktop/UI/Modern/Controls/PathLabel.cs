@@ -17,6 +17,7 @@ public sealed class PathLabel : Grid
     private readonly TextBlock measure = new() { TextWrapping = TextWrapping.NoWrap };
     public PathLabel()
     {
+        FontSize = (double)Application.Current.Resources["CaptionSize"];
         MinWidth = 0; Children.Add(label);
         SizeChanged += (_, _) => Update();
         Loaded += (_, _) => Update();

@@ -2,10 +2,10 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:ui="using:AstralStation.Modern"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid Margin="{StaticResource PageInsets}" RowDefinitions="Auto,*" RowSpacing="16">
-    <TextBlock Style="{StaticResource PageTitleStyle}" Text="关于星间驿站"/>
+  <Grid RowDefinitions="Auto,*">
+    <TextBlock Margin="20,16,20,16" Style="{StaticResource PageTitleStyle}" Text="关于星间驿站"/>
     <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="16">
+      <StackPanel Margin="20,0,20,20" Spacing="16">
         <Border Style="{StaticResource SectionCard}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Image Source="ms-appx:///Assets/App.png" Width="64" Height="64" AutomationProperties.AccessibilityView="Raw"/>
@@ -21,19 +21,26 @@
           <HyperlinkButton Grid.Column="1" Content="全部更新记录" NavigateUri="{x:Bind History}" Padding="0,4"/>
           <HyperlinkButton Grid.Column="2" Content="GitHub 源码" NavigateUri="{x:Bind Repository}" Padding="0,4"/>
         </Grid>
-        <Border Style="{StaticResource SectionCard}" Padding="16,0">
+        <Border x:Name="Latest" Style="{StaticResource SectionCard}" Visibility="Collapsed">
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="LatestTitle" FontWeight="SemiBold" FontSize="{StaticResource ItemTitleSize}"/>
+            <TextBlock x:Name="LatestDetails" IsTextSelectionEnabled="True"/>
+          </StackPanel>
+        </Border>
+        <Expander x:Name="Earlier" Header="以往更新" Visibility="Collapsed" Padding="16,0"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <ItemsControl x:Name="Notes">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="ui:VersionEntry">
                 <StackPanel Padding="0,14" Spacing="6" BorderThickness="0,0,0,1"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                  <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+                  <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" FontSize="{StaticResource ItemTitleSize}" TextWrapping="Wrap"/>
                   <TextBlock Text="{x:Bind Details}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                 </StackPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-        </Border>
+        </Expander>
       </StackPanel>
     </ScrollViewer>
   </Grid>

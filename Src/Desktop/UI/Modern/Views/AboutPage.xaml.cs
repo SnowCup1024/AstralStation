@@ -1,4 +1,5 @@
 using AstralStation.Services;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace AstralStation.Modern;
@@ -19,7 +20,14 @@ public sealed partial class AboutPage : UserControl
         using var stream = assembly.GetManifestResourceStream("AstralStation.Changelog." + file);
         if (stream is null) return;
         using var reader = new StreamReader(stream);
-        Notes.ItemsSource = ProductVersion.ReadChanges(reader)
+        var entries = ProductVersion.ReadChanges(reader)
             .Select(entry => new VersionEntry(entry.Title, entry.Details)).ToArray();
+        if (entries.Length == 0) return;
+        LatestTitle.Text = entries[0].Title;
+        LatestDetails.Text = entries[0].Details;
+        Latest.Visibility = Visibility.Visible;
+        if (entries.Length == 1) return;
+        Earlier.Visibility = Visibility.Visible;
+        Earlier.Expanding += (_, _) => Notes.ItemsSource ??= entries[1..];
     }
 }

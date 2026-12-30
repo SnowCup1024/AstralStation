@@ -22,11 +22,12 @@
             <GridView.ItemsPanel>
               <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal"/></ItemsPanelTemplate>
             </GridView.ItemsPanel>
-            <GridViewItem x:Name="gameTile" Padding="0" Margin="0,0,12,12" AutomationProperties.Name="明日方舟：终末地配置">
-              <Border x:Name="tileFrame" Style="{StaticResource SectionCard}" BorderThickness="2" Width="212" Padding="12,18">
+            <GridViewItem x:Name="gameTile" CornerRadius="{StaticResource ModernRadius}" Padding="0"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" FocusVisualMargin="0" Margin="0,0,12,12" AutomationProperties.Name="明日方舟：终末地配置">
+              <Border x:Name="tileFrame" Style="{StaticResource SectionCard}" BorderThickness="2" Width="194" Padding="12,14">
                 <StackPanel Spacing="10" HorizontalAlignment="Center">
                   <ui:GameIcon x:Name="icon" HorizontalAlignment="Center"/>
-                  <TextBlock x:Name="gameTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center"/>
+                  <TextBlock x:Name="gameTitle" FontSize="{StaticResource ItemTitleSize}" FontWeight="SemiBold" TextAlignment="Center"/>
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
                     <FontIcon x:Name="stateIcon" FontSize="14" Glyph="&#xE823;"/>
                     <TextBlock x:Name="gameState" Text="正在读取配置…" Style="{StaticResource SupportingText}"/>

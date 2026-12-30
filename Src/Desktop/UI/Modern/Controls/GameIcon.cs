@@ -25,7 +25,7 @@ public sealed class GameIcon : Grid
     public GameIcon()
     {
         Width = Height = 52;
-        CornerRadius = new CornerRadius(8);
+        CornerRadius = (CornerRadius)Application.Current.Resources["ModernRadius"];
         Background = brush;
         Children.Add(fallback);
         VerticalAlignment = VerticalAlignment.Center;

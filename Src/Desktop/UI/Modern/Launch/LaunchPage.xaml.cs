@@ -111,7 +111,7 @@ public sealed partial class LaunchPage : UserControl
     private async void EditSelected(object sender, RoutedEventArgs e) => await SelectedAction("edit");
     private async void OptionsSelected(object sender, RoutedEventArgs e) => await SelectedAction("options");
     private void MoreActions(object sender, RoutedEventArgs args) => ShowMenu((FrameworkElement)sender, Selected);
-    private bool CompactLibrary => LibraryList.ActualWidth < 740;
+    private bool CompactLibrary => LibraryList.ActualWidth < 636;
     private void LibrarySizeChanged(object sender, SizeChangedEventArgs args) => UpdateLibraryHeader();
     private void UpdateLibraryHeader() =>
         LibraryHead.Visibility = CompactLibrary || Model.Library.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -120,7 +120,7 @@ public sealed partial class LaunchPage : UserControl
     {
         var row = (Grid)sender;
         bool compact = CompactLibrary;
-        if (row.FindName("CompactDetail") is TextBlock detail && row.FindName("Timing") is Grid timing)
+        if (row.FindName("CompactDetail") is TextBlock detail && row.FindName("Timing") is TextBlock timing)
         {
             detail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             timing.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
