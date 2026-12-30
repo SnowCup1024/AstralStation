@@ -33,6 +33,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.1.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.1.3" />
     <EmbeddedResource Include="Assets/App.ico" LogicalName="AstralStation.App.ico" />
+    <EmbeddedResource Include="../../Docs/Changelog/v*.md" LogicalName="AstralStation.Changelog.%(Filename).md" />
     <Content Update="Assets/App.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

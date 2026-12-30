@@ -8,6 +8,32 @@ public static class ProductVersion
 
     public static string TitleBarVersion(Version value) => value.Revision > 0 ? Display(value) : string.Empty;
 
+    public static string ChangelogFile(Version version) => version.Revision == 0
+        ? $"v{version.ToString(2)}-Release.md"
+        : $"v{version.ToString(2)}-Beta-{version.Build}.md";
+
+    // A version can include multiple pushes. Only the heading and change lists are user-facing.
+    public static IEnumerable<(string Title, string Details)> ReadChanges(TextReader source)
+    {
+        string title = "";
+        var changes = new List<string>();
+        while (source.ReadLine() is string line)
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                if (changes.Count > 0) yield return (title, string.Join("\n\n", changes));
+                title = line[3..].Trim();
+                changes.Clear();
+            }
+            else if (title.Length > 0 && line.StartsWith("- ", StringComparison.Ordinal))
+            {
+                string change = line[2..].Trim();
+                if (change.Length > 0) changes.Add(change);
+            }
+        }
+        if (changes.Count > 0) yield return (title, string.Join("\n\n", changes));
+    }
+
     public static int Compare(string? left, string? right)
     {
         // Alpha product metadata used 1.0.0-alpha.N, while file versions used four numbers.

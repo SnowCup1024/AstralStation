@@ -3,23 +3,33 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch">
     <StackPanel Margin="{StaticResource PageInsets}" Spacing="16">
-      <TextBlock Style="{StaticResource PageTitleStyle}" Text="关于"/>
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20" Margin="0,12,0,12">
-        <Image Source="ms-appx:///Assets/App.png" Width="68" Height="68" AutomationProperties.AccessibilityView="Raw"/>
-        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-          <TextBlock Style="{StaticResource SectionTitleStyle}" Text="星间驿站"/>
-          <TextBlock Text="游戏启动管理与运行时间记录" TextWrapping="Wrap"/>
-          <TextBlock Style="{StaticResource SupportingText}" Text="{x:Bind VersionText}" IsTextSelectionEnabled="True"/>
-        </StackPanel>
+      <TextBlock Style="{StaticResource PageTitleStyle}" Text="关于星间驿站"/>
+      <Grid ColumnDefinitions="2*,3*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="16" SizeChanged="FitSections">
+        <Border x:Name="Identity" Grid.ColumnSpan="2" Style="{StaticResource SectionCard}">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+              <Image Source="ms-appx:///Assets/App.png" Width="68" Height="68" AutomationProperties.AccessibilityView="Raw"/>
+              <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="{x:Bind VersionText}" IsTextSelectionEnabled="True"/>
+                <TextBlock Style="{StaticResource SupportingText}" Text="C# · WinUI · 简体中文"/>
+              </StackPanel>
+            </Grid>
+            <TextBlock Grid.Row="1" Text="管理游戏启动顺序，记录运行时间，按日查看每款游戏的时长。" TextWrapping="Wrap"/>
+            <Button Grid.Row="2" Content="复制版本号" Click="CopyVersion" VerticalAlignment="Top"/>
+            <HyperlinkButton Grid.Row="3" Content="在 GitHub 上查看源代码" NavigateUri="{x:Bind Repository}" Padding="0,4"/>
+          </Grid>
+        </Border>
+        <Border x:Name="Notes" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource SectionCard}">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+            <TextBlock Text="本阶段更新" Style="{StaticResource SectionTitleStyle}"/>
+            <ComboBox x:Name="Versions" Grid.Row="1" HorizontalAlignment="Stretch" AutomationProperties.Name="选择更新版本"
+                      SelectionChanged="SelectVersion"/>
+            <TextBlock x:Name="Details" Grid.Row="2" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                       Text="暂无本地更新记录。" AutomationProperties.LiveSetting="Polite"/>
+            <HyperlinkButton Grid.Row="3" Content="在 GitHub 上查看全部更新记录" NavigateUri="{x:Bind History}" Padding="0,4"/>
+          </Grid>
+        </Border>
       </Grid>
-      <Border Style="{StaticResource SectionCard}">
-        <StackPanel Spacing="6">
-          <TextBlock Text="项目资料" FontWeight="SemiBold"/>
-          <HyperlinkButton Content="查看更新记录" NavigateUri="{x:Bind History}" Padding="0,6"/>
-          <HyperlinkButton Content="在 GitHub 上查看源代码" NavigateUri="{x:Bind Repository}" Padding="0,6"/>
-        </StackPanel>
-      </Border>
-      <TextBlock Style="{StaticResource SupportingText}" Text="C# · WinUI · 简体中文"/>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

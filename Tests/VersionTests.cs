@@ -26,6 +26,36 @@ public class VersionTests
         Assert.Equal(expected, ProductVersion.TitleBarVersion(Version.Parse(version)));
     }
 
+    [Theory]
+    [InlineData("2.0.3.35", "v2.0-Beta-3.md")]
+    [InlineData("2.1.4.0", "v2.1-Release.md")]
+    public void ChangelogFileFollowsReleaseStage(string version, string file)
+    {
+        Assert.Equal(file, ProductVersion.ChangelogFile(Version.Parse(version)));
+    }
+
+    [Fact]
+    public void ChangelogGroupsPushesUnderTheirVersionAndOmitsMetadata()
+    {
+        using var log = new StringReader("""
+            # 更新记录
+            - 阶段概述
+            ## v2.0 Beta 3.2 · 窗口
+            **本次更新**
+
+            - 窗口布局
+            2026-12-25 15:00:00（UTC） · 提交
+            - 任务栏
+            ## 未填写
+            ## v2.0 Beta 3.1 · 界面
+            - 切换界面
+            """);
+        var entries = ProductVersion.ReadChanges(log).ToArray();
+        Assert.Equal(2, entries.Length);
+        Assert.Equal(("v2.0 Beta 3.2 · 窗口", "窗口布局\n\n任务栏"), entries[0]);
+        Assert.Equal(("v2.0 Beta 3.1 · 界面", "切换界面"), entries[1]);
+    }
+
     [Fact]
     public void CurrentBuildUsesTheSharedVersionAndChannel()
     {
