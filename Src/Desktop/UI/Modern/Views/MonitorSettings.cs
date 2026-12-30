@@ -18,6 +18,7 @@ public sealed class MonitorSettings : UserControl
     private readonly ToggleSwitch enabled = new() { OffContent = "按需", OnContent = "持续", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right };
     private bool busy, syncing;
     private DateTime displayedConfig;
+    private int statusRequest;
     public MonitorSettings(Dialogs dialogs, MonitorClient client)
     {
         model = new(client); this.dialogs = dialogs; this.client = client;
@@ -75,15 +76,19 @@ public sealed class MonitorSettings : UserControl
         busy = true; IsEnabled = false; using var scope = dialogs.Interaction();
         try { await action(); }
         catch (Exception ex) { await dialogs.Error(ex.Message); }
-        finally { await Refresh(); IsEnabled = true; busy = false; }
+        finally { IsEnabled = true; busy = false; }
+        await Refresh();
     }
     private async Task Refresh()
     {
-        syncing = true;
         try
         {
             displayedConfig = model.LastWrite;
-            var config = client.ReadConfig(); enabled.IsOn = config.Enabled; games.Children.Clear();
+            var config = client.ReadConfig();
+            syncing = true;
+            try { enabled.IsOn = config.Enabled; }
+            finally { syncing = false; }
+            games.Children.Clear();
             inventory.Header = $"监测清单 · {config.Games.Count}";
             if (config.Games.Count == 0) games.Children.Add(new TextBlock { Margin = new(0, 8, 0, 8), Text = "尚未添加监测对象。可使用推荐添加或手动添加。", TextWrapping = TextWrapping.Wrap });
             foreach (var game in config.Games)
@@ -94,7 +99,6 @@ public sealed class MonitorSettings : UserControl
             await RefreshStatus(config);
         }
         catch (Exception ex) { status.Text = ex.Message; }
-        finally { syncing = false; }
     }
     private Grid GameRow(MonitorGame game)
     {
@@ -143,8 +147,10 @@ public sealed class MonitorSettings : UserControl
 
     private async Task RefreshStatus(MonitorConfig config)
     {
+        // A previous poll can finish after a newer edit has refreshed the list.
+        int request = ++statusRequest;
         var state = await client.Status();
-        status.Text = MonitorSettingsViewModel.Describe(config, state);
+        if (request == statusRequest) status.Text = MonitorSettingsViewModel.Describe(config, state);
     }
     private async Task Edit(MonitorGame? old)
     {

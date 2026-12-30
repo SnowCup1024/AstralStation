@@ -186,7 +186,9 @@ public sealed partial class HistoryView : UserControl
                     Content = text, Tag = record, Padding = new(0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     ContentTemplate = (DataTemplate)Resources["RunEntry"]
                 };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, $"{text.Name}，{text.CalendarTime}，{text.DurationText}，{text.Path}");
+                var description = string.Join("，", new[] { text.Name, text.CalendarTime, text.DurationText, text.Path }
+                    .Where(part => part.Length > 0));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, description);
                 records.Items.Add(item);
                 if (!string.IsNullOrEmpty(selectedId) && record.Id == selectedId) records.SelectedItem = item;
             }

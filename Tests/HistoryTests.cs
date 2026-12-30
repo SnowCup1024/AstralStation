@@ -12,6 +12,11 @@ public class HistoryTests : TestDirectory
         record.Source = "启动队列、进程监测";
         record.Note = "已合并 2 段记录";
         var text = new HistoryText(record);
+        Assert.Empty(text.DurationText);
+        record.ObservedDuration = TimeSpan.Zero;
+        Assert.Equal("0 秒", text.DurationText);
+        record.ObservedDuration = TimeSpan.FromMinutes(22);
+        Assert.Equal("22 分钟", text.DurationText);
         Assert.Equal("12:00:00 — 12:22:00", text.CalendarTime);
         record.EndTime = "";
         record.Note += " · 运行中";

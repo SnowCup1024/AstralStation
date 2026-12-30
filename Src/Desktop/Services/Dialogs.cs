@@ -20,8 +20,7 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
         if (!Classic) dialog.CornerRadius = (CornerRadius)Application.Current.Resources["ModernRadius"];
         void Fit()
         {
-            dialog.MaxWidth = root.ActualWidth * .9;
-            dialog.MaxHeight = root.ActualHeight * .9;
+            // WinUI centers BackgroundElement inside the host. Constrain the surface only.
             if (expand || preferredWidth.HasValue)
             {
                 double width = Math.Min(preferredWidth ?? double.PositiveInfinity, root.ActualWidth * .9);
@@ -36,9 +35,6 @@ public sealed class Dialogs(Window window, FrameworkElement root, LaunchSession 
                     panel.MaxHeight = height;
                     if (expand) panel.Height = height;
                 }
-                // Keep the popup host full-size so its centered surface has equal margins.
-                dialog.MaxWidth = dialog.Width = root.ActualWidth;
-                dialog.MaxHeight = dialog.Height = root.ActualHeight;
                 if (expand && dialog.Content is ScrollViewer viewer) { viewer.Width = Math.Max(200, width - 64); viewer.Height = Math.Max(100, height - 170); }
             }
             if (dialog.Content is ScrollViewer form) form.MaxHeight = Math.Max(120, root.ActualHeight - 200);

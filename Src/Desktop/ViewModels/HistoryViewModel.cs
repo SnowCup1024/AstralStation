@@ -48,7 +48,7 @@ public sealed class HistoryText(LaunchRecord record)
     public string CalendarTime => TimeText + (record.EndTime.Length == 0 && record.Note.EndsWith("运行中", StringComparison.Ordinal) ? " · 运行中" : "");
     public static string Total(TimeSpan? duration, bool incomplete) =>
         duration.HasValue ? (incomplete ? "至少 " : "") + FormatDuration(duration.Value) : "时长未知";
-    public string DurationText => record.ObservedDuration is TimeSpan time ? FormatDuration(time) : "时长未知";
+    public string DurationText => record.ObservedDuration is TimeSpan time ? FormatDuration(time) : "";
     public string Range => Format(record.Time) + (string.IsNullOrEmpty(record.EndTime) ? "" : " — " + Format(record.EndTime));
     public string TimeText => Range + (record.ResetSeconds is int reset ? $"（{TimeSpan.FromSeconds(reset):hh\\:mm}重置）" : "");
     public string Summary => TimeText
