@@ -52,6 +52,7 @@ public sealed partial class LaunchPage : UserControl
         ToolTipService.SetToolTip(RingTask, display.Name);
         PauseButton.IsEnabled = total > 0 && !Model.Blocked;
         PauseButton.Content = session.Scheduler.UserPaused ? "恢复自动队列" : "暂停自动队列";
+        QueueList.Visibility = LibraryList.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyLibrary.Visibility = EmptyQueue.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         ErrorBar.Message = Model.Message;
         ErrorBar.Severity = !Model.Blocked ? InfoBarSeverity.Warning : InfoBarSeverity.Error;

@@ -14,8 +14,7 @@
               <TextBlock Grid.Column="1" Text="{x:Bind DurationText}" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
             </Grid>
             <ui:PathLabel Text="{x:Bind Path}"/>
-            <TextBlock Text="{x:Bind TimeText}" TextWrapping="Wrap"/>
-            <TextBlock Text="{x:Bind Origin}" Style="{StaticResource SupportingText}"/>
+            <TextBlock Text="{x:Bind CalendarTime}" TextWrapping="Wrap"/>
           </StackPanel>
         </Grid>
       </Border>
@@ -40,7 +39,11 @@
             <Grid x:Name="calendar" ColumnSpacing="1" RowSpacing="1"/>
             <StackPanel x:Name="gameTotals" Visibility="Collapsed" Spacing="10" BorderThickness="0,1,0,0"
                         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,12,0,0">
-              <TextBlock Text="当天游戏时长" FontWeight="SemiBold"/>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <TextBlock Text="当天游戏时长" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" x:Name="dayTotal" TextAlignment="Right" FontWeight="SemiBold"
+                           ToolTipService.ToolTip="按游戏累加已记录时长，同时运行的不同游戏分别计算。"/>
+              </Grid>
               <StackPanel x:Name="totalRows" Spacing="8"/>
             </StackPanel>
           </StackPanel>
@@ -50,10 +53,7 @@
         <Grid RowSpacing="10">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="6,0">
-           <StackPanel Spacing="4">
-            <TextBlock x:Name="dateTitle" Style="{StaticResource SectionTitleStyle}"/>
-            <TextBlock x:Name="dayTotal" Style="{StaticResource SupportingText}" ToolTipService.ToolTip="按游戏累加已记录时长，同时运行的不同游戏分别计算。"/>
-           </StackPanel>
+           <TextBlock x:Name="dateTitle" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"/>
            <Button x:Name="recordActions" Grid.Column="1" Style="{StaticResource IconAction}" IsEnabled="False"
                    ToolTipService.ToolTip="选中记录后可复制记录、路径或打开所在目录" AutomationProperties.Name="记录操作">
              <FontIcon Glyph="&#xE712;"/>

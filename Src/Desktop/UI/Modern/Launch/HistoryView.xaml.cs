@@ -138,7 +138,7 @@ public sealed partial class HistoryView : UserControl
             ToolTipService.SetToolTip(name, game.Name + "\n" + game.Path);
             var time = new TextBlock
             {
-                Text = duration.HasValue ? (incomplete ? "至少 " : "") + HistoryText.FormatDuration(duration.Value) : "时长未知",
+                Text = HistoryText.Total(duration, incomplete),
                 Style = (Style)Application.Current.Resources["SupportingText"]
             };
             Grid.SetColumn(time, 1);
@@ -165,10 +165,8 @@ public sealed partial class HistoryView : UserControl
             if (model.Selected is null) return;
             var day = model.Snapshot.Records.Where(r => r.Date == model.Selected).ToArray();
             RenderTotals(day);
-            var (games, duration, incomplete) = CalendarMerger.Summarize(day);
-            if (day.Length > 0)
-                dayTotal.Text = $"{games} 款游戏" + (duration.HasValue ? $" · 各游戏累计 {HistoryText.FormatDuration(duration.Value)}" : "")
-                    + (incomplete ? " · 部分时长未知" : "");
+            var (_, duration, incomplete) = CalendarMerger.Summarize(day);
+            dayTotal.Text = HistoryText.Total(duration, incomplete);
             foreach (var record in day)
             {
                 var text = new HistoryText(record);
@@ -177,7 +175,7 @@ public sealed partial class HistoryView : UserControl
                     Content = text, Tag = record, Padding = new(0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     ContentTemplate = (DataTemplate)Resources["RunEntry"]
                 };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, text.CopyText);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, $"{text.Name}，{text.CalendarTime}，{text.DurationText}，{text.Path}");
                 records.Items.Add(item);
                 if (!string.IsNullOrEmpty(selectedId) && record.Id == selectedId) records.SelectedItem = item;
             }

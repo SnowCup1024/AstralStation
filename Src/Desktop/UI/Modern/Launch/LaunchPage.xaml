@@ -5,7 +5,7 @@
  xmlns:services="using:AstralStation.Modern">
  <Grid Margin="{StaticResource PageInsets}" RowSpacing="0" AllowDrop="True" DragOver="FilesOver" Drop="FilesDrop">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-  <Grid ColumnSpacing="12" Padding="0,0,0,6">
+  <Grid ColumnSpacing="12" Padding="0,0,0,8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <TextBlock Text="启动管理" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center"/>
    <Button Grid.Column="1" Content="添加任务" Click="AddTask" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}"/>
@@ -15,8 +15,8 @@
    <PivotItem Margin="0" AutomationProperties.Name="今日队列"><PivotItem.Header><TextBlock Text="今日队列" FontSize="17"/></PivotItem.Header>
     <Grid RowSpacing="12">
      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Grid x:Name="QueueFrame" ColumnDefinitions="216,*" ColumnSpacing="16">
-      <Grid RowDefinitions="*,Auto,Auto" RowSpacing="12" MaxHeight="300" VerticalAlignment="Top" Margin="0,8,0,0">
+     <Grid x:Name="QueueFrame" ColumnDefinitions="216,1,*" ColumnSpacing="14">
+      <Grid RowDefinitions="*,Auto,Auto" RowSpacing="12" MaxHeight="300" VerticalAlignment="Center">
        <Viewbox MaxHeight="200" MaxWidth="200" HorizontalAlignment="Center">
         <Grid Width="224" Height="224">
          <services:CompletionRing x:Name="Progress"/>
@@ -30,7 +30,8 @@
        <TextBlock Grid.Row="1" x:Name="Summary" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
        <Button x:Name="PauseButton" Grid.Row="2" Command="{x:Bind Model.Pause}" HorizontalAlignment="Center"/>
       </Grid>
-      <Border Grid.Column="1" Style="{StaticResource SectionCard}" Padding="6" VerticalAlignment="Top" MinHeight="148">
+      <Border Grid.Column="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,6"/>
+      <Border Grid.Column="2" Style="{StaticResource SectionCard}" Padding="6" VerticalAlignment="Top">
        <Grid>
        <ListView x:Name="QueueList" SelectionMode="Single" KeyDown="TaskKey" DoubleTapped="DoubleRun"
                  RightTapped="TaskMenu" HorizontalContentAlignment="Stretch" SelectionChanged="SelectionChanged">
@@ -51,7 +52,7 @@
          </DataTemplate>
         </ListView.ItemTemplate>
        </ListView>
-       <TextBlock x:Name="EmptyQueue" Text="还没有任务。点击“添加任务”或拖入游戏、脚本即可加入队列。" Style="{StaticResource SupportingText}"
+       <TextBlock x:Name="EmptyQueue" Margin="12,22" Text="还没有任务。点击“添加任务”或拖入游戏、脚本即可加入队列。" Style="{StaticResource SupportingText}"
                   TextAlignment="Center" MaxWidth="320" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Grid>
       </Border>
@@ -67,13 +68,13 @@
    </PivotItem>
    <PivotItem Margin="0" AutomationProperties.Name="任务库"><PivotItem.Header><TextBlock Text="任务库" FontSize="17"/></PivotItem.Header>
     <Grid RowSpacing="12"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Border Style="{StaticResource SectionCard}" Padding="6" VerticalAlignment="Top" MinHeight="148">
+     <Border Style="{StaticResource SectionCard}" Padding="6" VerticalAlignment="Top">
       <Grid RowDefinitions="Auto,*">
        <Grid x:Name="LibraryHead" ColumnDefinitions="*,104,104,24" Padding="26,8,26,12" BorderThickness="0,0,0,1"
              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
         <TextBlock Text="启动顺序与任务" Style="{StaticResource SupportingText}"/>
-        <TextBlock Grid.Column="1" Text="每日重置" Style="{StaticResource SupportingText}"/>
-        <TextBlock Grid.Column="2" Text="启动前等待" Style="{StaticResource SupportingText}"/>
+        <TextBlock Grid.Column="1" TextAlignment="Center" Text="每日重置" Style="{StaticResource SupportingText}"/>
+        <TextBlock Grid.Column="2" TextAlignment="Center" Text="启动前等待" Style="{StaticResource SupportingText}"/>
        </Grid>
        <ListView Grid.Row="1" x:Name="LibraryList" SizeChanged="LibrarySizeChanged" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
                 DragItemsStarting="ReorderStarting" DragItemsCompleted="Reordered" SelectionMode="Single"
@@ -91,8 +92,8 @@
            <TextBlock x:Name="CompactDetail" Text="{x:Bind Detail}" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
           </StackPanel>
           <Grid Grid.Column="3" x:Name="Timing" ColumnDefinitions="104,104" VerticalAlignment="Center">
-           <TextBlock Text="{x:Bind ResetLabel}"/>
-           <TextBlock Grid.Column="1" Text="{x:Bind DelayText}"/>
+           <TextBlock TextAlignment="Center" Text="{x:Bind ResetLabel}"/>
+           <TextBlock Grid.Column="1" TextAlignment="Center" Text="{x:Bind DelayText}"/>
           </Grid>
           <FontIcon Grid.Column="4" Glyph="&#xE700;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     ToolTipService.ToolTip="拖动调整顺序" AutomationProperties.Name="拖动调整顺序"/>
@@ -100,7 +101,7 @@
         </DataTemplate>
        </ListView.ItemTemplate>
       </ListView>
-      <TextBlock Grid.RowSpan="2" x:Name="EmptyLibrary" VerticalAlignment="Center" HorizontalAlignment="Center"
+      <TextBlock Grid.RowSpan="2" x:Name="EmptyLibrary" Margin="12,22" VerticalAlignment="Center" HorizontalAlignment="Center"
                  Style="{StaticResource SupportingText}" Text="点击“添加任务”，或拖入游戏和脚本。"/>
       </Grid>
      </Border>

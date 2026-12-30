@@ -5,6 +5,22 @@ namespace AstralStation.Tests;
 
 public class HistoryTests : TestDirectory
 {
+    [Fact]
+    public void CalendarShowsPlayTimeWithoutCollectionMetadata()
+    {
+        var record = Interval(0, 1320);
+        record.Source = "启动队列、进程监测";
+        record.Note = "已合并 2 段记录";
+        var text = new HistoryText(record);
+        Assert.Equal("12:00:00 — 12:22:00", text.CalendarTime);
+        record.EndTime = "";
+        record.Note += " · 运行中";
+        Assert.Equal("12:00:00 · 运行中", text.CalendarTime);
+        Assert.Equal("1 小时 25 分钟", HistoryText.Total(TimeSpan.FromMinutes(85), false));
+        Assert.Equal("至少 22 分钟", HistoryText.Total(TimeSpan.FromMinutes(22), true));
+        Assert.Equal("时长未知", HistoryText.Total(null, true));
+    }
+
     private static readonly DateTime Noon = new(2024, 2, 29, 12, 0, 0, DateTimeKind.Local);
 
     private LaunchRecord Interval(int start, int end) => new()

@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../Src/Desktop/ViewModels/HistoryViewModel.cs" Link="HistoryViewModel.cs" />
     <Compile Remove="Probe/**/*.cs" />
     <ProjectReference Include="Probe/AstralStation.Probe.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Src/Monitor/AstralStation.Monitor.csproj" ReferenceOutputAssembly="false" />
